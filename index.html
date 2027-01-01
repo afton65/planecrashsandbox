@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#07111c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="A320 Crash Lab — 3D-симулятор полёта и разрушения авиалайнера с процедурным ландшафтом и физикой обломков.">
+  <title>A320 CRASH LAB — симулятор авиакатастроф</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307111c'/%3E%3Cpath d='M32 8l5 20 19 8v5l-19-3-2 13 8 5v4l-11-2-11 2v-4l8-5-2-13-19 3v-5l19-8z' fill='%2345d9ee'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./assets/fonts/manrope.css">
+  <link rel="stylesheet" href="./assets/fonts/russo.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <canvas id="scene" aria-label="3D сцена полёта"></canvas>
+  <div id="vignette" aria-hidden="true"></div>
+
+  <div id="ui">
+    <!-- ================= TOP LEFT: TELEMETRY ================= -->
+    <section id="hud-left" class="glass" aria-label="Приборы">
+      <header class="brand">
+        <span class="brand-type">A320</span>
+        <span class="brand-name">CRASH LAB</span>
+        <span class="brand-mode" id="modeTag">ЗАХОД</span>
+      </header>
+      <div class="speed-row">
+        <div class="speed-main"><span id="spdVal">0</span></div>
+        <div class="speed-side">
+          <span class="unit">км/ч</span>
+          <span class="sub"><b id="ktVal">0</b> уз · M <b id="machVal">0.00</b></span>
+        </div>
+      </div>
+      <div class="tele-grid">
+        <div class="tele-cell"><label>Высота</label><b><span id="altVal">0</span><em>м</em></b></div>
+        <div class="tele-cell"><label>Вариометр</label><b><span id="vsVal">0</span><em>м/с</em></b></div>
+        <div class="tele-cell"><label>Курс</label><b><span id="hdgVal">0</span><em>°</em></b></div>
+        <div class="tele-cell"><label>Перегрузка</label><b><span id="gVal">1.0</span><em>G</em></b></div>
+      </div>
+      <div class="damage-row">
+        <div class="damage-head"><label>СОСТОЯНИЕ БОРТА</label><span id="dmgVal">100%</span></div>
+        <div class="dmg-bar"><i id="dmgBar"></i></div>
+      </div>
+    </section>
+
+    <!-- ================= TOP RIGHT: THROTTLE + GEAR + BRAKE ================= -->
+    <section id="right-panel" aria-label="Управление тягой и шасси">
+      <div class="thr-block glass">
+        <div class="thr-head"><span class="thr-label">ТЯГА</span><span id="thrVal">0%</span></div>
+        <div id="throttle" class="throttle" role="slider" aria-label="Тяга двигателей" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+          <div class="thr-track"></div>
+          <div id="throttleFill" class="thr-fill"></div>
+          <div class="thr-ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div id="throttleKnob" class="thr-knob"><span></span></div>
+        </div>
+        <div class="thr-engines"><span id="engL" class="eng ok">ДВ-1</span><span id="engR" class="eng ok">ДВ-2</span></div>
+      </div>
+      <div class="ctrl-pair">
+        <button id="btnGear" class="ctl-btn" type="button" aria-label="Шасси">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="30" r="9" fill="none" stroke="currentColor" stroke-width="3.2"/><circle cx="24" cy="30" r="2.6" fill="currentColor"/><path d="M24 21V9M24 13l9-5M24 13l-9-5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>
+          <span class="ctl-name">ШАССИ</span>
+          <i class="gear-dots" aria-hidden="true"><b></b><b></b><b></b></i>
+        </button>
+        <button id="btnBrake" class="ctl-btn brake" type="button" aria-label="Тормоз">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="26" r="14" fill="none" stroke="currentColor" stroke-width="3.2" stroke-dasharray="5 4"/><circle cx="24" cy="26" r="5.5" fill="currentColor"/><path d="M24 6v7M11 11l4 5M37 11l-4 5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>
+          <span class="ctl-name">ТОРМОЗ</span>
+          <em class="ctl-hint">УДЕРЖИВАТЬ</em>
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= WARNINGS ================= -->
+    <div id="warnings" aria-live="polite">
+      <div id="warnStall" class="warn red">СВАЛИВАНИЕ</div>
+      <div id="warnPull" class="warn amber">ЗЕМЛЯ! ВЗЛЕТАЙ</div>
+      <div id="warnOver" class="warn amber">ПРЕВЫШЕНИЕ СКОРОСТИ</div>
+      <div id="warnFire" class="warn red">ПОЖАР НА БОРТУ</div>
+    </div>
+
+    <!-- ================= LEFT BOTTOM: JOYSTICK ================= -->
+    <div id="joy" aria-label="Виртуальная ручка управления">
+      <div class="joy-ring"></div>
+      <div class="joy-cross"></div>
+      <div class="joy-arrows" aria-hidden="true"><i class="up"></i><i class="down"></i><i class="left"></i><i class="right"></i></div>
+      <div id="joyKnob" class="joy-knob"></div>
+      <span class="joy-label">РУЧКА · КРЕН / ТАНГАЖ</span>
+    </div>
+
+    <!-- ================= RIGHT BOTTOM: VIEWS & MODES ================= -->
+    <div id="bottom-right">
+      <div class="mini-row">
+        <button id="btnView" class="mini-btn" type="button" aria-label="Сменить вид"><span class="mini-ico">◉</span>ВИД</button>
+        <button id="btnSound" class="mini-btn" type="button" aria-label="Звук"><span class="mini-ico">♪</span>ЗВУК</button>
+      </div>
+      <div class="mode-row">
+        <button id="btnAir" class="mode-btn" type="button">В ВОЗДУХЕ</button>
+        <button id="btnRwy" class="mode-btn" type="button">НА ВПП</button>
+      </div>
+    </div>
+
+    <div id="hint">Тяни ручку · газ справа · <b>G</b> шасси · <b>Пробел</b> тормоз</div>
+  </div>
+
+  <!-- ================= CRASH REPORT ================= -->
+  <div id="crash" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="crashTitle">
+    <div class="crash-card">
+      <div class="crash-kicker">ОТЧЁТ О РАЗРУШЕНИИ КОНСТРУКЦИИ</div>
+      <h1 id="crashTitle" class="crash-title">КРУШЕНИЕ</h1>
+      <p id="crashReason" class="crash-reason">Фюзеляж разрушен при ударе о землю.</p>
+      <div class="crash-stats">
+        <div><label>Время полёта</label><b id="stTime">0:00</b></div>
+        <div><label>Отделено частей</label><b id="stParts">0</b></div>
+        <div><label>Макс. перегрузка</label><b id="stG">1.0 G</b></div>
+        <div><label>Макс. удар</label><b id="stImp">0 м/с</b></div>
+        <div><label>Скорость удара</label><b id="stSpeed">0 км/ч</b></div>
+        <div><label>Уцелело обломков</label><b id="stDebris">0</b></div>
+      </div>
+      <div class="crash-actions">
+        <button id="crashRetry" class="btn primary" type="button">НОВЫЙ ПОЛЁТ</button>
+        <button id="crashAir" class="btn" type="button">В ВОЗДУХЕ</button>
+        <button id="crashRwy" class="btn" type="button">НА ВПП</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= LOADING ================= -->
+  <div id="loading" class="overlay">
+    <div class="load-card">
+      <div class="load-logo">A320 <span>CRASH LAB</span></div>
+      <div class="load-sub">СИМУЛЯТОР РАЗРУШЕНИЯ АВИАЛАЙНЕРА</div>
+      <div class="load-bar"><i id="loadBar"></i></div>
+      <div id="loadTxt" class="load-txt">Загрузка аэропорта…</div>
+    </div>
+  </div>
+
+  <noscript><div class="noscript">Для запуска игры необходим JavaScript и WebGL.</div></noscript>
+  <script src="./game.js"></script>
+</body>
+</html>

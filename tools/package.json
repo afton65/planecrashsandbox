@@ -1,0 +1,12 @@
+{
+  "name": "a320-crashlab-build",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "three": "0.188.0",
+    "esbuild": "0.25.5"
+  }
+}

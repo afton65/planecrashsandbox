@@ -17,3 +17,27 @@
 - 🌍 [Create with OMGithub](https://go.ondev.store/).
 - 🧬 [Explore the remix source](https://github.com/afton65/planecrashsandbox).
 <!-- omgithub:readme:end -->
+
+# A320 Flight & Crash Lab
+
+A browser-based 3D Airbus A320 flight and crash sandbox built with Three.js and WebGPU (with automatic WebGL fallback). It features an A320 with procedural livery, HDRI-based sky, procedural terrain and airport, flight dynamics, touch/keyboard controls, detachable parts, rigid-body debris, fire, smoke and crash reporting.
+
+## Controls
+
+- **Mouse / touch joystick (bottom left):** pitch and roll
+- **Throttle slider (top right):** engine thrust
+- **Gear / Brake buttons:** landing gear and wheel brakes (`G`, `Space`)
+- **Keyboard:** `W/A/S/D` or arrows (pitch/roll), `Q/E` rudder, `Shift`/`Ctrl` or `Z/X` throttle, `G` gear, `B`/`Space` brake, `V` view, `M` sound, `R` restart, `1` air start, `2` runway start
+
+## Build & run
+
+```bash
+cd tools && node build.mjs   # bundle src/main.js -> game.js
+cd .. && python3 -m http.server 3000
+```
+
+Then open `http://localhost:3000`.
+
+Assets (`assets/`, ~54 MB of sky HDRI/JPEG, grass textures and fonts) plus the bundled `game.js` total ~55 MB.
+
+Rendering was verified in headed Chromium via SwiftShader/llvmpipe (CPU software rendering); on a real device WebGPU/WebGL uses the system GPU.
