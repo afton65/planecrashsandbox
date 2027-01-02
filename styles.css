@@ -184,19 +184,26 @@ html, body {
 #btnGear.transit { border-color: rgba(255, 181, 69, 0.55); }
 #btnGear.transit svg { color: var(--amber); }
 
-/* ============================ WARNINGS ============================ */
+/* ============================ TOP CENTER ALERTS ============================ */
+#top-alerts {
+  position: absolute; left: 50%; top: calc(12px + var(--sat)); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  max-width: min(52vw, 560px); pointer-events: none; z-index: 4;
+}
 #warnings {
-  position: absolute; left: 50%; top: calc(15% + var(--sat)); transform: translateX(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px;
+  pointer-events: none;
 }
 .warn {
-  font-family: var(--display); font-size: 21px; letter-spacing: 0.12em; padding: 8px 20px; border-radius: 12px;
-  opacity: 0; transform: scale(0.9); transition: opacity 0.12s, transform 0.12s; white-space: nowrap;
+  display: none;
+  font-family: var(--display); font-size: 11px; line-height: 1.1; letter-spacing: 0.09em;
+  padding: 4px 9px; border-radius: 8px; white-space: nowrap;
 }
-.warn.show { opacity: 1; transform: scale(1); animation: warnPulse 0.62s ease-in-out infinite alternate; }
-.warn.red { color: #fff; background: linear-gradient(180deg, rgba(255, 72, 58, 0.92), rgba(170, 28, 22, 0.92)); box-shadow: 0 0 34px rgba(255, 72, 58, 0.55); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
-.warn.amber { color: #2a1500; background: linear-gradient(180deg, #ffd27a, #ff9d2e); box-shadow: 0 0 34px rgba(255, 170, 60, 0.5); }
-@keyframes warnPulse { from { filter: brightness(0.82); } to { filter: brightness(1.18); } }
+.warn.show { display: inline-block; animation: warnPulse 0.62s ease-in-out infinite alternate, warnIn 0.14s ease-out; }
+.warn.red { color: #fff; background: linear-gradient(180deg, rgba(255, 72, 58, 0.94), rgba(170, 28, 22, 0.94)); box-shadow: 0 0 14px rgba(255, 72, 58, 0.42), 0 3px 10px rgba(0, 0, 0, 0.32); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+.warn.amber { color: #2a1500; background: linear-gradient(180deg, #ffd27a, #ff9d2e); box-shadow: 0 0 14px rgba(255, 170, 60, 0.38), 0 3px 10px rgba(0, 0, 0, 0.28); }
+@keyframes warnPulse { from { filter: brightness(0.86); } to { filter: brightness(1.16); } }
+@keyframes warnIn { from { opacity: 0; transform: translateY(-3px) scale(0.95); } to { opacity: 1; transform: none; } }
 @keyframes blink { to { visibility: hidden; } }
 
 /* ============================ JOYSTICK ============================ */
@@ -251,9 +258,8 @@ html, body {
 .mode-btn:hover { border-color: rgba(69, 217, 238, 0.6); }
 
 #hint {
-  position: absolute; left: 50%; bottom: calc(14px + var(--sab)); transform: translateX(-50%);
-  font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; color: rgba(200, 228, 240, 0.72);
-  padding: 5px 14px; border-radius: 99px; background: rgba(5, 15, 25, 0.5); border: 1px solid rgba(125, 198, 232, 0.14);
+  font-size: 9.5px; font-weight: 600; letter-spacing: 0.03em; line-height: 1.2; color: rgba(210, 234, 245, 0.82);
+  padding: 3px 10px; border-radius: 99px; background: rgba(5, 15, 25, 0.62); border: 1px solid rgba(125, 198, 232, 0.18);
   white-space: nowrap; pointer-events: none; transition: opacity 0.6s;
 }
 #hint b { color: var(--cyan); }
@@ -289,7 +295,7 @@ html, body {
 }
 
 @media (max-width: 600px) {
-  #hud-left { top: calc(8px + var(--sat)); left: calc(8px + var(--sal)); width: 182px; padding: 8px 10px 10px; border-radius: 16px; }
+  #hud-left { top: calc(8px + var(--sat)); left: calc(8px + var(--sal)); width: 168px; padding: 8px 10px 10px; border-radius: 16px; }
   .brand { gap: 6px; margin-bottom: 3px; }
   .brand-type { font-size: 15px; }
   .brand-name { font-size: 8px; letter-spacing: 0.16em; }
@@ -307,7 +313,7 @@ html, body {
   .damage-head span { font-size: 10px; }
   .dmg-bar { height: 5px; }
 
-  #right-panel { top: calc(54px + var(--sat)); right: calc(8px + var(--sar)); width: 132px; gap: 7px; }
+  #right-panel { top: calc(54px + var(--sat)); right: calc(8px + var(--sar)); width: 118px; gap: 7px; }
   .restart-btn { top: calc(8px + var(--sat)); right: calc(8px + var(--sar)); height: 38px; padding: 0 12px 0 9px; gap: 6px; font-size: 9px; border-radius: 12px; }
   .restart-btn svg { width: 15px; height: 15px; }
   .thr-block { padding: 7px 8px 7px; border-radius: 16px; }
@@ -339,8 +345,9 @@ html, body {
   .mode-btn { height: 38px; padding: 0 10px; font-size: 9px; border-radius: 11px; letter-spacing: 0.06em; }
   .mini-row, .mode-row { gap: 6px; }
   #hint { display: none; }
-  .warn { font-size: 16px; padding: 7px 15px; letter-spacing: 0.08em; }
-  #warnings { top: calc(23% + var(--sat)); }
+  /* center the compact alerts in the free gap between the HUD and right panel */
+  #top-alerts { top: calc(8px + var(--sat)); left: calc(50vw + 25px + (var(--sal) - var(--sar)) / 2); max-width: calc(100vw - 310px); gap: 2px; }
+  .warn { font-size: 7.5px; padding: 2px 5px; letter-spacing: 0.03em; border-radius: 5px; white-space: normal; text-align: center; max-width: 100%; }
 }
 
 @media (max-height: 560px) {

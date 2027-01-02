@@ -129,7 +129,7 @@ function startGame(textures, lowQuality) {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMappingExposure = 1.08;
   // Real-time sun shadows on every device (smaller map on software renderers)
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = lowQuality ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -141,8 +141,8 @@ function startGame(textures, lowQuality) {
   const skyTex = textures.sky;
   skyTex.mapping = THREE.EquirectangularReflectionMapping;
   scene.background = skyTex;
-  scene.backgroundIntensity = 1.0;
-  scene.fog = new THREE.Fog(0xbcd0dd, 1600, 13000);
+  scene.backgroundIntensity = 1.04;
+  scene.fog = new THREE.Fog(0xb8cfdf, 1100, 14000);
 
   // environment map (image-based lighting + reflections from the sky HDRI)
   const envSrc = textures.skyEnv;
@@ -150,15 +150,15 @@ function startGame(textures, lowQuality) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envRT = pmrem.fromEquirectangular(envSrc);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 1.0;
+  scene.environmentIntensity = 1.12;
   pmrem.dispose();
 
   // Physically based outdoor lighting: warm key sun aligned with the bright
   // spot of the sky HDRI, cool sky/ground hemisphere fill and a soft bounce rim.
-  const hemi = new THREE.HemisphereLight(0xb6d2ff, 0x5d5a44, 0.5);
+  const hemi = new THREE.HemisphereLight(0xb9d4ff, 0x5f5b44, 0.55);
   scene.add(hemi);
   const sunDir = new THREE.Vector3(0.48, 0.81, 0.345).normalize();
-  const sun = new THREE.DirectionalLight(0xfff0d6, 3.05);
+  const sun = new THREE.DirectionalLight(0xfff1d9, 3.2);
   sun.position.copy(sunDir).multiplyScalar(520);
   sun.castShadow = true;
   const shadowRes = lowQuality ? 1024 : 2048;
@@ -175,7 +175,7 @@ function startGame(textures, lowQuality) {
   sun.shadow.normalBias = lowQuality ? 0.95 : 0.6;
   scene.add(sun);
   scene.add(sun.target);
-  const rim = new THREE.DirectionalLight(0x9dc6ff, 0.28);
+  const rim = new THREE.DirectionalLight(0x9dc6ff, 0.34);
   rim.position.set(-sunDir.x, 0.35, -sunDir.z).multiplyScalar(300);
   scene.add(rim);
 
@@ -198,7 +198,7 @@ function startGame(textures, lowQuality) {
   world.terrainMesh.castShadow = false;
 
   const fx = new FXSystem(scene, world, { low: lowQuality });
-  const debris = new DebrisSystem(scene, world, fx, { maxBodies: 170, rng: mulberry32(0x51a7) });
+  const debris = new DebrisSystem(scene, world, fx, { maxBodies: 200, rng: mulberry32(0x51a7) });
   const audio = new GameAudio();
 
   /* ---------------- aircraft materials / livery ---------------- */
@@ -362,11 +362,13 @@ function startGame(textures, lowQuality) {
     clockLast = performance.now() / 1000;
     if (game.sim) disposeSim(game.sim);
     fx.clear();
+    world.resetTrees();
     game.mode = mode;
     const model = buildA320(mats);
+    const simSeed = ((Date.now() & 0xffffffff) ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     const sim = new AircraftSim({
       model, scene, world, fx, debris, audio,
-      onEvent: handleEvent, rng: mulberry32(0x0a320 ^ (mode === 'runway' ? 0x1234 : 0x9e37)),
+      onEvent: handleEvent, rng: mulberry32(simSeed || 1),
     });
     game.sim = sim;
     const start = mode === 'runway' ? getRunwayStart(world) : getAirStart(world);
@@ -416,13 +418,6 @@ function startGame(textures, lowQuality) {
       o.height = damp(o.height, 25, 0.35, rdt);
       _desired.set(o.center.x + Math.sin(o.angle) * o.radius, o.center.y + o.height, o.center.z + Math.cos(o.angle) * o.radius);
       _look.copy(o.center); _look.y += 3.0;
-      // on wide screens the report card sits on the right, so pan the wreck to the left
-      if ((camera.aspect || 1.6) > 1.25) {
-        const shift = 0.34 * o.radius;
-        const rx = Math.cos(o.angle), rz = -Math.sin(o.angle);
-        _desired.x += rx * shift; _desired.z += rz * shift;
-        _look.x += rx * shift; _look.z += rz * shift;
-      }
       lambda = 1.5;
     } else {
       cam.orbit = null;
@@ -491,6 +486,8 @@ function startGame(textures, lowQuality) {
 
   function updateFlow(dt) {
     const sim = game.sim; if (!sim) return;
+    // falling trees and other world animation
+    world.update(dt);
     // hint fade
     if (hintTimer > 0) {
       hintTimer -= dt;
@@ -651,6 +648,9 @@ function startGame(textures, lowQuality) {
         integrity, partsDetached: sim.partsDetached, partsAttached: sim.parts.filter((p) => p.attached).length,
         debris: debris.activeCount, burningBodies: debris.bodies.filter((b) => b.burning).length,
         burningParts: sim.burningParts.length, maxImpact: sim.maxImpact, maxG: sim.maxG,
+        shards: debris.bodies.filter((b) => String(b.name).endsWith('_shard')).length,
+        treesHit: sim.treesHit || 0,
+        treesDown: world.trees ? world.trees.filter((t) => t.down).length : 0,
         crashOverlay: false,
         restartAlert: !!(hud.btnRestart && hud.btnRestart.classList.contains('alert')),
         view: VIEW_NAMES[cam.mode], paused, frames: renderFrames,

@@ -1,5 +1,5 @@
 (() => {
-  // node_modules/three/build/three.core.js
+  // tools/node_modules/three/build/three.core.js
   var REVISION = "188";
   var CullFaceNone = 0;
   var CullFaceBack = 1;
@@ -20297,7 +20297,7 @@
     }
   }
 
-  // node_modules/three/build/three.module.js
+  // tools/node_modules/three/build/three.module.js
   function WebGLAnimation() {
     let context = null;
     let isAnimating = false;
@@ -31989,7 +31989,7 @@ void main() {
     }
   };
 
-  // ../src/utils.js
+  // src/utils.js
   var TAU = Math.PI * 2;
   var clamp2 = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   var lerp2 = (a, b, t) => a + (b - a) * t;
@@ -32144,7 +32144,7 @@ void main() {
     return fmt(n).replace(/\u2009/g, " ");
   }
 
-  // ../src/terrain.js
+  // src/terrain.js
   var WORLD = {
     SIZE: 14e3,
     HALF: 7e3,
@@ -32336,6 +32336,7 @@ void main() {
     }
   };
   var _v = new Vector3();
+  var UP_AXIS = new Vector3(0, 1, 0);
   function makeAsphaltTexture() {
     const S = 512;
     const c = makeCanvas(S, S), g = c.getContext("2d");
@@ -32435,6 +32436,16 @@ void main() {
       this.seed = 4242;
       this.resources = [];
       this.treasures = null;
+      this.treeGrid = /* @__PURE__ */ new Map();
+      this.treeCell = 48;
+      this.trees = [];
+      this._fallingTrees = [];
+      this._treeMatDirty = false;
+      this._treeDummy = new Object3D();
+      this._qYaw = new Quaternion();
+      this._qFall = new Quaternion();
+      this._qTmp = new Quaternion();
+      this._axis = new Vector3();
       this._tmpN = new Vector3();
       this._out = { pen: 0, nx: 0, ny: 1, nz: 0, col: null };
     }
@@ -32449,6 +32460,9 @@ void main() {
       });
       this.group.clear();
       this.static.clear();
+      this.treeGrid.clear();
+      this.trees = [];
+      this._fallingTrees.length = 0;
     }
     rawHeight(x, z, seed) {
       const n1 = fbm(x * 22e-5 + 3.1, z * 22e-5 - 7.7, seed, 5);
@@ -32566,8 +32580,8 @@ void main() {
         roughness: 1,
         metalness: 0,
         vertexColors: true,
-        envMapIntensity: 0.32,
-        normalScale: new Vector2(1.15, 1.15)
+        envMapIntensity: 0.42,
+        normalScale: new Vector2(1.45, 1.45)
       });
       if (T.grassAO) {
         mat.aoMap = T.grassAO;
@@ -32584,7 +32598,7 @@ void main() {
     _buildOuterGround() {
       const geo = new CircleGeometry(46e3, 72);
       geo.rotateX(-Math.PI / 2);
-      const mat = new MeshStandardMaterial({ color: 5207350, roughness: 1, metalness: 0 });
+      const mat = new MeshStandardMaterial({ color: 4745530, roughness: 1, metalness: 0 });
       mat.userData.keep = true;
       const m = new Mesh(geo, mat);
       m.position.y = 7.1;
@@ -32597,16 +32611,16 @@ void main() {
       asphaltTex.repeat.set(4, 260);
       asphaltTex.anisotropy = 16;
       this._asphaltTex = asphaltTex;
-      const asphaltMat = new MeshStandardMaterial({ map: asphaltTex, color: 12567236, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.25 });
-      const asphaltMat2 = new MeshStandardMaterial({ map: asphaltTex.clone(), color: 11449012, roughness: 0.9, metalness: 0.02 });
+      const asphaltMat = new MeshStandardMaterial({ map: asphaltTex, color: 12764615, roughness: 0.72, metalness: 0.04, envMapIntensity: 0.45 });
+      const asphaltMat2 = new MeshStandardMaterial({ map: asphaltTex.clone(), color: 11580598, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.4 });
       asphaltMat2.map.repeat.set(3, 200);
       asphaltMat2.map.needsUpdate = true;
-      const whiteMat = new MeshStandardMaterial({ color: 15790572, roughness: 0.72, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-      const yellowMat = new MeshStandardMaterial({ color: 15119148, roughness: 0.75, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-      const redMat = new MeshStandardMaterial({ color: 12858668, roughness: 0.7 });
-      const concreteMat = new MeshStandardMaterial({ color: 13225420, roughness: 0.82 });
-      const darkMat = new MeshStandardMaterial({ color: 2830648, roughness: 0.66, metalness: 0.25 });
-      const glassMat = new MeshStandardMaterial({ color: 1522517, roughness: 0.12, metalness: 0.65, envMapIntensity: 1.2 });
+      const whiteMat = new MeshStandardMaterial({ color: 15790572, roughness: 0.62, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const yellowMat = new MeshStandardMaterial({ color: 15119148, roughness: 0.66, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const redMat = new MeshStandardMaterial({ color: 12858668, roughness: 0.62 });
+      const concreteMat = new MeshStandardMaterial({ color: 13225420, roughness: 0.74, envMapIntensity: 0.35 });
+      const darkMat = new MeshStandardMaterial({ color: 2830648, roughness: 0.6, metalness: 0.28 });
+      const glassMat = new MeshStandardMaterial({ color: 1522517, roughness: 0.08, metalness: 0.72, envMapIntensity: 1.45 });
       const addFlat = (w, l, x, z, y, mat, rot = 0) => {
         const g = new PlaneGeometry(w, l);
         g.rotateX(-Math.PI / 2);
@@ -32862,10 +32876,10 @@ void main() {
     /* ---------------------------- trees ----------------------------- */
     _buildTrees(seed) {
       const rng = mulberry32(seed * 7 + 13);
-      const N = this.quality >= 1 ? 620 : 380;
+      const N = this.quality >= 1 ? 640 : 430;
       const list = [];
       let guard = 0;
-      while (list.length < N && guard++ < 6e3) {
+      while (list.length < N && guard++ < 6500) {
         const x = (rng() * 2 - 1) * 6100, z = (rng() * 2 - 1) * 6100;
         if (Math.abs(x) > 6100 || Math.abs(z) > 6100) continue;
         if (x > -110 && x < 430 && z > -1950 && z < 1950) continue;
@@ -32876,76 +32890,256 @@ void main() {
         const slope = 1 - this.normalAt(x, z, this._tmpN).y;
         if (slope > 0.16) continue;
         const scale = 0.75 + rng() * 0.95;
-        list.push({ x, z, y, scale, conifer: rng() < 0.58, rot: rng() * TAU, tint: rng() });
-        this.static.addCylinder(x, z, 0.72 * scale, y - 0.2, y + 12.5 * scale, { kind: "tree" });
+        const conifer = rng() < 0.58;
+        const tint = rng();
+        list.push({
+          x,
+          z,
+          y,
+          baseY: y,
+          scale,
+          conifer,
+          rot: rng() * TAU,
+          tint,
+          radius: 2.5 * scale,
+          collR: 2.1 * scale,
+          height: (conifer ? 12.3 : 9.3) * scale,
+          down: false,
+          fallT: 0,
+          fallDur: 1.2,
+          fallAngle: 0,
+          fallDirX: 1,
+          fallDirZ: 0
+        });
       }
       const n = list.length;
       const trunkGeo = new CylinderGeometry(0.24, 0.42, 3.4, 6);
       trunkGeo.translate(0, 1.7, 0);
       const trunkMat = new MeshStandardMaterial({ color: 4929832, roughness: 0.95 });
       const trunks = new InstancedMesh(trunkGeo, trunkMat, n);
-      const coneGeo = new ConeGeometry(2.6, 6, 7);
+      const coneGeo = new ConeGeometry(2.6, 6, 8);
       coneGeo.translate(0, 5.2, 0);
-      const coneGeo2 = new ConeGeometry(1.85, 4.9, 7);
+      const coneGeo2 = new ConeGeometry(1.85, 4.9, 8);
       coneGeo2.translate(0, 8.2, 0);
-      const leafMat = new MeshStandardMaterial({ color: 16777215, roughness: 0.9, flatShading: true });
+      const coneGeo3 = new ConeGeometry(1.15, 3.7, 8);
+      coneGeo3.translate(0, 10.5, 0);
+      const leafMat = new MeshStandardMaterial({ color: 16777215, roughness: 0.86, metalness: 0, flatShading: true });
       const conifers = list.filter((t) => t.conifer), decid = list.filter((t) => !t.conifer);
-      const lc1 = new InstancedMesh(coneGeo, leafMat, Math.max(1, conifers.length));
-      const lc2 = new InstancedMesh(coneGeo2, leafMat, Math.max(1, conifers.length));
+      const mkInst = (geo, count) => new InstancedMesh(geo, leafMat, Math.max(1, count));
+      const lc1 = mkInst(coneGeo, conifers.length);
+      const lc2 = mkInst(coneGeo2, conifers.length);
+      const lcTop = mkInst(coneGeo3, conifers.length);
       const blobGeo = new IcosahedronGeometry(3.1, 1);
       blobGeo.translate(0, 6.2, 0);
-      const lc3 = new InstancedMesh(blobGeo, leafMat, Math.max(1, decid.length));
-      const lc4 = new InstancedMesh(new IcosahedronGeometry(2.1, 1).translate(1.6, 5.1, 0.5), leafMat, Math.max(1, decid.length));
-      const dummy = new Object3D();
-      const c1 = new Color(), c2 = new Color(2906661), c3 = new Color(5999155);
+      const lc3 = mkInst(blobGeo, decid.length);
+      const lc4 = mkInst(new IcosahedronGeometry(2.1, 1).translate(1.6, 5.1, 0.5), decid.length);
+      const lc5 = mkInst(new IcosahedronGeometry(1.8, 1).translate(-1.7, 6.9, 0.4), decid.length);
+      this.trunks = trunks;
+      this.lc1 = lc1;
+      this.lc2 = lc2;
+      this.lcTop = lcTop;
+      this.lc3 = lc3;
+      this.lc4 = lc4;
+      this.lc5 = lc5;
+      const dummy = this._treeDummy;
+      const c1 = new Color(), c2 = new Color(2576930), c3 = new Color(6130229);
+      const cd1 = new Color(3628836), cd2 = new Color(8824896);
       list.forEach((t, i) => {
-        dummy.position.set(t.x, t.y - 0.1, t.z);
-        dummy.rotation.set(0, t.rot, 0);
-        dummy.scale.set(t.scale, t.scale, t.scale);
-        dummy.updateMatrix();
-        trunks.setMatrixAt(i, dummy.matrix);
+        t.trunkIdx = i;
+        t.leafIdx = -1;
       });
       conifers.forEach((t, i) => {
-        dummy.position.set(t.x, t.y - 0.1, t.z);
-        dummy.rotation.set(0, t.rot, 0);
-        dummy.scale.set(t.scale, t.scale * (0.9 + t.tint * 0.25), t.scale);
-        dummy.updateMatrix();
-        lc1.setMatrixAt(i, dummy.matrix);
-        lc2.setMatrixAt(i, dummy.matrix);
-        c1.copy(c2).lerp(c3, t.tint * 0.7).multiplyScalar(0.85 + t.tint * 0.35);
+        t.leafIdx = i;
+        c1.copy(c2).lerp(c3, t.tint * 0.72).multiplyScalar(0.82 + t.tint * 0.36);
         lc1.setColorAt(i, c1);
         lc2.setColorAt(i, c1.clone().multiplyScalar(0.9));
+        lcTop.setColorAt(i, c1.clone().multiplyScalar(1.06));
       });
       decid.forEach((t, i) => {
-        dummy.position.set(t.x, t.y - 0.1, t.z);
-        dummy.rotation.set(0, t.rot, 0);
-        dummy.scale.set(t.scale * (0.9 + t.tint * 0.2), t.scale * (0.95 + t.tint * 0.2), t.scale * 0.95);
-        dummy.updateMatrix();
-        lc3.setMatrixAt(i, dummy.matrix);
-        lc4.setMatrixAt(i, dummy.matrix);
-        c1.copy(new Color(4025127)).lerp(new Color(7905596), t.tint).multiplyScalar(0.9 + t.tint * 0.25);
+        t.leafIdx = i;
+        c1.copy(cd1).lerp(cd2, t.tint).multiplyScalar(0.88 + t.tint * 0.28);
         lc3.setColorAt(i, c1);
         lc4.setColorAt(i, c1.clone().multiplyScalar(0.88));
+        lc5.setColorAt(i, c1.clone().multiplyScalar(1.04));
       });
       if (conifers.length === 0) {
+        dummy.position.set(0, -100, 0);
+        dummy.quaternion.identity();
         dummy.scale.set(0, 0, 0);
         dummy.updateMatrix();
         lc1.setMatrixAt(0, dummy.matrix);
         lc2.setMatrixAt(0, dummy.matrix);
+        lcTop.setMatrixAt(0, dummy.matrix);
       }
       if (decid.length === 0) {
+        dummy.position.set(0, -100, 0);
+        dummy.quaternion.identity();
         dummy.scale.set(0, 0, 0);
         dummy.updateMatrix();
         lc3.setMatrixAt(0, dummy.matrix);
         lc4.setMatrixAt(0, dummy.matrix);
+        lc5.setMatrixAt(0, dummy.matrix);
       }
-      for (const im of [trunks, lc1, lc2, lc3, lc4]) {
-        im.castShadow = false;
-        im.receiveShadow = false;
+      for (const im of [trunks, lc1, lc2, lcTop, lc3, lc4, lc5]) {
+        im.castShadow = this.quality >= 1;
+        im.receiveShadow = this.quality >= 1;
         im.frustumCulled = false;
         this.group.add(im);
+        if (im.instanceColor) im.instanceColor.needsUpdate = true;
       }
       this.trees = list;
+      this.treeGrid.clear();
+      const cs = this.treeCell;
+      for (const t of list) {
+        this._applyTreeTransform(t, 0);
+        const key = Math.floor(t.x / cs) + "," + Math.floor(t.z / cs);
+        let arr = this.treeGrid.get(key);
+        if (!arr) {
+          arr = [];
+          this.treeGrid.set(key, arr);
+        }
+        arr.push(t);
+      }
+      this._flushTreeMatrices();
+    }
+    _applyTreeTransform(t, angle) {
+      const dummy = this._treeDummy;
+      this._qYaw.setFromAxisAngle(UP_AXIS, t.rot);
+      const dx = t.fallDirX || 1, dz = t.fallDirZ || 0;
+      this._axis.set(dz, 0, -dx);
+      if (this._axis.lengthSq() < 1e-6) this._axis.set(1, 0, 0);
+      else this._axis.normalize();
+      this._qFall.setFromAxisAngle(this._axis, angle);
+      this._qTmp.copy(this._qFall).multiply(this._qYaw);
+      const s = t.scale;
+      dummy.position.set(t.x, t.y - 0.1, t.z);
+      dummy.quaternion.copy(this._qTmp);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      this.trunks.setMatrixAt(t.trunkIdx, dummy.matrix);
+      if (t.conifer) {
+        dummy.scale.set(s, s * (0.9 + t.tint * 0.25), s);
+        dummy.updateMatrix();
+        this.lc1.setMatrixAt(t.leafIdx, dummy.matrix);
+        this.lc2.setMatrixAt(t.leafIdx, dummy.matrix);
+        this.lcTop.setMatrixAt(t.leafIdx, dummy.matrix);
+      } else {
+        dummy.scale.set(s * (0.9 + t.tint * 0.2), s * (0.95 + t.tint * 0.2), s * 0.95);
+        dummy.updateMatrix();
+        this.lc3.setMatrixAt(t.leafIdx, dummy.matrix);
+        this.lc4.setMatrixAt(t.leafIdx, dummy.matrix);
+        this.lc5.setMatrixAt(t.leafIdx, dummy.matrix);
+      }
+      this._treeMatDirty = true;
+    }
+    _flushTreeMatrices() {
+      if (!this._treeMatDirty) return;
+      this._treeMatDirty = false;
+      for (const im of [this.trunks, this.lc1, this.lc2, this.lcTop, this.lc3, this.lc4, this.lc5]) {
+        if (im) im.instanceMatrix.needsUpdate = true;
+      }
+    }
+    /** Upright trees near a world point (broad phase). */
+    treesNear(x, z, rad) {
+      const out = [];
+      if (!this.treeGrid.size) return out;
+      const cs = this.treeCell;
+      const x0 = Math.floor((x - rad - 5) / cs), x1 = Math.floor((x + rad + 5) / cs);
+      const z0 = Math.floor((z - rad - 5) / cs), z1 = Math.floor((z + rad + 5) / cs);
+      for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+        const arr = this.treeGrid.get(ix + "," + iz);
+        if (!arr) continue;
+        for (let i = 0; i < arr.length; i++) {
+          const t = arr[i];
+          if (t.down) continue;
+          const dx = t.x - x, dz = t.z - z;
+          const lim = rad + t.radius;
+          if (dx * dx + dz * dz <= lim * lim) out.push(t);
+        }
+      }
+      return out;
+    }
+    /** Upright tree containing a world point (aircraft structure sample). */
+    treeAtPoint(x, y, z) {
+      if (!this.treeGrid.size) return null;
+      const cs = this.treeCell, cx = Math.floor(x / cs), cz = Math.floor(z / cs);
+      for (let ix = cx - 1; ix <= cx + 1; ix++) for (let iz = cz - 1; iz <= cz + 1; iz++) {
+        const arr = this.treeGrid.get(ix + "," + iz);
+        if (!arr) continue;
+        for (let i = 0; i < arr.length; i++) {
+          const t = arr[i];
+          if (t.down) continue;
+          if (y < t.baseY - 0.3 || y > t.baseY + t.height) continue;
+          const dx = x - t.x, dz = z - t.z;
+          if (dx * dx + dz * dz < t.collR * t.collR) return t;
+        }
+      }
+      return null;
+    }
+    /** Upright tree hit by a debris sphere. */
+    treeHitSphere(x, y, z, r) {
+      if (!this.treeGrid.size) return null;
+      const cs = this.treeCell, cx = Math.floor(x / cs), cz = Math.floor(z / cs);
+      for (let ix = cx - 1; ix <= cx + 1; ix++) for (let iz = cz - 1; iz <= cz + 1; iz++) {
+        const arr = this.treeGrid.get(ix + "," + iz);
+        if (!arr) continue;
+        for (let i = 0; i < arr.length; i++) {
+          const t = arr[i];
+          if (t.down) continue;
+          if (y < t.baseY - r || y > t.baseY + t.height + r) continue;
+          const dx = x - t.x, dz = z - t.z;
+          const rr = t.collR + r;
+          if (dx * dx + dz * dz < rr * rr) return t;
+        }
+      }
+      return null;
+    }
+    /** Fell a tree in the direction it was struck. */
+    knockTree(t, vx = 0, vz = 0) {
+      if (!t || t.down) return false;
+      t.down = true;
+      t.fallT = 0;
+      const sp = Math.hypot(vx, vz);
+      let dx = sp > 0.5 ? vx / sp : 0.7, dz = sp > 0.5 ? vz / sp : 0.7;
+      const jitter = ((t.trunkIdx + 1) * 9301 + 49297) % 233280 / 233280;
+      const ja = (jitter - 0.5) * 0.7;
+      const cj = Math.cos(ja), sj = Math.sin(ja);
+      const ndx = dx * cj - dz * sj, ndz = dx * sj + dz * cj;
+      t.fallDirX = ndx || 1;
+      t.fallDirZ = ndz || 0;
+      t.fallDur = 1.1 + (t.tint || 0.5) * 0.6;
+      this._fallingTrees.push(t);
+      return true;
+    }
+    update(dt) {
+      if (this._fallingTrees.length) {
+        const fallMax = 1.46;
+        for (let i = this._fallingTrees.length - 1; i >= 0; i--) {
+          const t = this._fallingTrees[i];
+          t.fallT += dt;
+          const u = clamp2(t.fallT / t.fallDur, 0, 1);
+          const angle = fallMax * (u < 1 ? Math.pow(u, 1.8) : 1);
+          t.fallAngle = angle;
+          this._applyTreeTransform(t, angle);
+          if (u >= 1) this._fallingTrees.splice(i, 1);
+        }
+      }
+      this._flushTreeMatrices();
+    }
+    resetTrees() {
+      if (!this.trees || !this.trees.length) return;
+      let any = false;
+      for (const t of this.trees) {
+        if (t.down || t.fallT > 0 || t.fallAngle > 0) {
+          t.down = false;
+          t.fallT = 0;
+          t.fallAngle = 0;
+          this._applyTreeTransform(t, 0);
+          any = true;
+        }
+      }
+      this._fallingTrees.length = 0;
+      if (any) this._flushTreeMatrices();
     }
     generate(seed) {
       this.dispose();
@@ -32986,7 +33180,7 @@ void main() {
     };
   }
 
-  // ../src/aircraft/materials.js
+  // src/aircraft/materials.js
   function createAircraftMaterials({ simple = false } = {}) {
     const phys = (o) => {
       if (!simple) return new MeshPhysicalMaterial(o);
@@ -33044,7 +33238,7 @@ void main() {
     return M;
   }
 
-  // ../src/aircraft/livery.js
+  // src/aircraft/livery.js
   var LIVERY = { zTail: 12.1, zNose: -12.65, thTop: 40, thBot: 150, W: 4096, H: 512 };
   function drawLivery(g, W, H, mirror = false) {
     g.save();
@@ -33211,7 +33405,7 @@ void main() {
     return { liveryRight: tR, liveryLeft: tL, logo: tl };
   }
 
-  // node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js
+  // tools/node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js
   var _tempNormal = new Vector3();
   function getUv(faceDirVector, normal, uvAxis, projectionAxis, radius, sideLength) {
     const totArcLength = 2 * Math.PI * radius / 4;
@@ -33332,7 +33526,7 @@ void main() {
     }
   };
 
-  // node_modules/three/examples/jsm/utils/BufferGeometryUtils.js
+  // tools/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js
   function mergeGeometries(geometries, useGroups = false) {
     const isIndexed = geometries[0].index !== null;
     const attributesUsed = new Set(Object.keys(geometries[0].attributes));
@@ -33496,7 +33690,7 @@ void main() {
   var _hashFloat64 = new Float64Array(1);
   var _hashInt32 = new Int32Array(_hashFloat64.buffer);
 
-  // ../src/aircraft/geo.js
+  // src/aircraft/geo.js
   var DEG = Math.PI / 180;
   function foilY(f, sign2, thickness, camber = 0, p = 0.42) {
     const x = clamp2(f, 0, 1);
@@ -33699,7 +33893,7 @@ void main() {
     return res;
   }
 
-  // ../src/aircraft/a320.js
+  // src/aircraft/a320.js
   var R = 1.98;
   var NOSE_TABLE = [
     [-18.9, 0.03],
@@ -34987,7 +35181,249 @@ void main() {
     }
   }
 
-  // ../src/sim/aircraftSim.js
+  // src/aircraft/shatter.js
+  var _a = new Vector3();
+  var _b = new Vector3();
+  var _c = new Vector3();
+  var _ab = new Vector3();
+  var _ac = new Vector3();
+  var _n = new Vector3();
+  var _nMat = new Matrix3();
+  function partStats(part) {
+    if (part._stats) return part._stats;
+    let tris = 0, meshes = 0;
+    part.obj.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      meshes++;
+      const g = o.geometry;
+      const count = g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0;
+      tris += count / 3;
+    });
+    part._stats = { tris: Math.round(tris), meshes };
+    return part._stats;
+  }
+  function isStructuralPart(part) {
+    if (!part || !part.zone) return false;
+    if (part.zone === "fuselage_window") return false;
+    if (part.isWheel) return false;
+    const st = partStats(part);
+    return part.mass >= 60 && st.tris >= 250;
+  }
+  function buildShards(part, { count = 3, rng = Math.random, hitWorld = null, shadows = true } = {}) {
+    part.obj.updateMatrixWorld(true);
+    const tris = [];
+    const materials = [];
+    let totalArea = 0;
+    part.obj.traverse((mesh2) => {
+      if (!mesh2.isMesh || !mesh2.geometry) return;
+      const geo = mesh2.geometry;
+      const pos = geo.attributes.position;
+      if (!pos) return;
+      const nrm = geo.attributes.normal;
+      const uv = geo.attributes.uv;
+      const idx = geo.index;
+      const material = Array.isArray(mesh2.material) ? mesh2.material[0] : mesh2.material;
+      if (!material) return;
+      let mi = materials.indexOf(material);
+      if (mi < 0) {
+        mi = materials.length;
+        materials.push(material);
+      }
+      const e = mesh2.matrixWorld.elements;
+      _nMat.getNormalMatrix(mesh2.matrixWorld);
+      const ne = _nMat.elements;
+      const vCount = idx ? idx.count : pos.count;
+      const transformPos = (i, out) => {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        out.set(
+          e[0] * x + e[4] * y + e[8] * z + e[12],
+          e[1] * x + e[5] * y + e[9] * z + e[13],
+          e[2] * x + e[6] * y + e[10] * z + e[14]
+        );
+      };
+      const transformNrm = (i, out) => {
+        if (!nrm) return false;
+        const x = nrm.getX(i), y = nrm.getY(i), z = nrm.getZ(i);
+        out.set(
+          ne[0] * x + ne[3] * y + ne[6] * z,
+          ne[1] * x + ne[4] * y + ne[7] * z,
+          ne[2] * x + ne[5] * y + ne[8] * z
+        ).normalize();
+        return true;
+      };
+      for (let i = 0; i + 2 < vCount; i += 3) {
+        const i0 = idx ? idx.getX(i) : i;
+        const i1 = idx ? idx.getX(i + 1) : i + 1;
+        const i2 = idx ? idx.getX(i + 2) : i + 2;
+        transformPos(i0, _a);
+        transformPos(i1, _b);
+        transformPos(i2, _c);
+        _ab.subVectors(_b, _a);
+        _ac.subVectors(_c, _a);
+        _n.crossVectors(_ab, _ac);
+        const area2 = _n.length() * 0.5;
+        if (area2 < 1e-8) continue;
+        _n.normalize();
+        const n0 = new Vector3(), n1 = new Vector3(), n2 = new Vector3();
+        if (!transformNrm(i0, n0) || !transformNrm(i1, n1) || !transformNrm(i2, n2)) {
+          n0.copy(_n);
+          n1.copy(_n);
+          n2.copy(_n);
+        }
+        const p0x = _a.x, p0y = _a.y, p0z = _a.z;
+        const p1x = _b.x, p1y = _b.y, p1z = _b.z;
+        const p2x = _c.x, p2y = _c.y, p2z = _c.z;
+        let u0 = 0, v0 = 0, u1 = 0, v1 = 0, u2 = 0, v2 = 0;
+        if (uv) {
+          u0 = uv.getX(i0);
+          v0 = uv.getY(i0);
+          u1 = uv.getX(i1);
+          v1 = uv.getY(i1);
+          u2 = uv.getX(i2);
+          v2 = uv.getY(i2);
+        }
+        tris.push({
+          mi,
+          area: area2,
+          cx: (p0x + p1x + p2x) / 3,
+          cy: (p0y + p1y + p2y) / 3,
+          cz: (p0z + p1z + p2z) / 3,
+          p: [p0x, p0y, p0z, p1x, p1y, p1z, p2x, p2y, p2z],
+          n: [n0.x, n0.y, n0.z, n1.x, n1.y, n1.z, n2.x, n2.y, n2.z],
+          uv: [u0, v0, u1, v1, u2, v2]
+        });
+        totalArea += area2;
+      }
+    });
+    if (tris.length < 4) return [];
+    const K = clamp2(Math.round(count), 1, Math.min(8, Math.floor(tris.length / 3)));
+    if (K <= 1) {
+    }
+    const seeds = [];
+    const seedDist = (s, t) => {
+      const dx = s[0] - t.cx, dy = s[1] - t.cy, dz = s[2] - t.cz;
+      return dx * dx + dy * dy + dz * dz;
+    };
+    for (let s = 0; s < K; s++) {
+      let best = null, bestScore = -1;
+      const candidates = s === 0 && hitWorld ? 24 : 14;
+      for (let c = 0; c < candidates; c++) {
+        let t;
+        if (s === 0 && hitWorld) t = tris[rng() * tris.length | 0];
+        else t = tris[rng() * tris.length | 0];
+        let score;
+        if (seeds.length === 0) {
+          if (hitWorld) {
+            const dx = hitWorld.x - t.cx, dy = hitWorld.y - t.cy, dz = hitWorld.z - t.cz;
+            score = -(dx * dx + dy * dy + dz * dz) + rng() * 0.25;
+          } else score = rng();
+        } else {
+          score = Infinity;
+          for (const sd of seeds) score = Math.min(score, seedDist(sd, t));
+          score += rng() * 0.15;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = t;
+        }
+      }
+      seeds.push([best.cx, best.cy, best.cz]);
+    }
+    const clusters = Array.from({ length: K }, () => []);
+    for (let i = 0; i < tris.length; i++) {
+      const t = tris[i];
+      let bi = 0, bd = Infinity;
+      for (let s = 0; s < K; s++) {
+        const sd = seeds[s];
+        const dx = sd[0] - t.cx, dy = sd[1] - t.cy, dz = sd[2] - t.cz;
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d < bd) {
+          bd = d;
+          bi = s;
+        }
+      }
+      clusters[bi].push(t);
+    }
+    const fragments = [];
+    let usedTris = 0;
+    for (const cluster of clusters) if (cluster.length) usedTris += cluster.length;
+    if (!usedTris) return [];
+    for (const cluster of clusters) {
+      if (!cluster.length) continue;
+      let cxm = 0, cym = 0, czm = 0, asum = 0;
+      for (const t of cluster) {
+        cxm += t.cx * t.area;
+        cym += t.cy * t.area;
+        czm += t.cz * t.area;
+        asum += t.area;
+      }
+      cxm /= asum;
+      cym /= asum;
+      czm /= asum;
+      const groups = /* @__PURE__ */ new Map();
+      let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      for (const t of cluster) {
+        let g = groups.get(t.mi);
+        if (!g) {
+          g = { pos: [], nrm: [], uv: [] };
+          groups.set(t.mi, g);
+        }
+        for (let k = 0; k < 3; k++) {
+          const x = t.p[k * 3] - cxm, y = t.p[k * 3 + 1] - cym, z = t.p[k * 3 + 2] - czm;
+          g.pos.push(x, y, z);
+          g.nrm.push(t.n[k * 3], t.n[k * 3 + 1], t.n[k * 3 + 2]);
+          g.uv.push(t.uv[k * 2], t.uv[k * 2 + 1]);
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          if (z < minZ) minZ = z;
+          if (z > maxZ) maxZ = z;
+        }
+      }
+      const group = new Group();
+      group.position.set(cxm, cym, czm);
+      group.userData.ownGeo = true;
+      group.userData.shard = true;
+      for (const [mi, data] of groups) {
+        const geo = new BufferGeometry();
+        geo.setAttribute("position", new Float32BufferAttribute(data.pos, 3));
+        geo.setAttribute("normal", new Float32BufferAttribute(data.nrm, 3));
+        geo.setAttribute("uv", new Float32BufferAttribute(data.uv, 2));
+        geo.computeBoundingBox();
+        geo.computeBoundingSphere();
+        const mat = materials[mi];
+        const mesh2 = new Mesh(geo, mat);
+        const transparent = mat && (mat.transparent || mat.isMeshBasicMaterial);
+        mesh2.castShadow = shadows && !transparent;
+        mesh2.receiveShadow = shadows && !transparent;
+        group.add(mesh2);
+      }
+      const points = [];
+      for (const sx of [minX, maxX]) for (const sy of [minY, maxY]) for (const sz of [minZ, maxZ]) {
+        points.push(new Vector3(sx, sy, sz));
+      }
+      points.push(new Vector3(0, 0, 0));
+      const hx = (maxX - minX) * 0.5, hy = (maxY - minY) * 0.5, hz = (maxZ - minZ) * 0.5;
+      const radius = Math.max(0.28, Math.hypot(hx, hy, hz));
+      fragments.push({
+        group,
+        centroid: group.position.clone(),
+        points,
+        radius,
+        massShare: cluster.length / usedTris,
+        tris: cluster.length,
+        areaShare: asum / totalArea
+      });
+    }
+    return fragments;
+  }
+
+  // src/sim/aircraftSim.js
+  function expo(v) {
+    const m = Math.abs(v);
+    return Math.sign(v) * (0.55 * m + 0.45 * m * m);
+  }
   var G = 9.81;
   var SW = 122.6;
   var MAC = 4.2;
@@ -35009,7 +35445,7 @@ void main() {
   var _omegaW = new Vector3();
   var _r = new Vector3();
   var _wp = new Vector3();
-  var _n = new Vector3();
+  var _n2 = new Vector3();
   var _tn = new Vector3();
   var _m4 = new Matrix4();
   var _out = { pen: 0, nx: 0, ny: 1, nz: 0, col: null };
@@ -35053,6 +35489,7 @@ void main() {
       this.maxG = 1;
       this.maxImpact = 0;
       this.partsDetached = 0;
+      this.treesHit = 0;
       this.initialParts = this.parts.length;
       this.everAirborne = false;
       this.crashedAt = null;
@@ -35137,6 +35574,7 @@ void main() {
       this.maxG = 1;
       this.maxImpact = 0;
       this.partsDetached = 0;
+      this.treesHit = 0;
       this.crashedAt = null;
       this.burningParts.length = 0;
       this.smokingParts.length = 0;
@@ -35241,12 +35679,12 @@ void main() {
       }
       this.time += dt;
       this.flightTime += dt;
-      this.pitchS = damp(this.pitchS, this.ctrl.pitch, 7, dt);
-      this.rollS = damp(this.rollS, this.ctrl.roll, 8, dt);
+      this.pitchS = damp(this.pitchS, this.ctrl.pitch, 6, dt);
+      this.rollS = damp(this.rollS, this.ctrl.roll, 7, dt);
       this.yawS = damp(this.yawS, this.ctrl.yaw, 6, dt);
       this.brakeS = damp(this.brakeS, this.ctrl.brake, 10, dt);
-      if (this.ctrl.pitch === 0) this.pitchS = damp(this.pitchS, 0, 4, dt);
-      if (this.ctrl.roll === 0) this.rollS = damp(this.rollS, 0, 5, dt);
+      if (this.ctrl.pitch === 0) this.pitchS = damp(this.pitchS, 0, 3.6, dt);
+      if (this.ctrl.roll === 0) this.rollS = damp(this.rollS, 0, 4.2, dt);
       if (this.ctrl.yaw === 0) this.yawS = damp(this.yawS, 0, 5, dt);
       const tgt = this.throttleTarget;
       const spool = tgt > this.throttlePos ? 0.55 : 0.9;
@@ -35328,6 +35766,23 @@ void main() {
       let My = qS * SPAN * Cn;
       My += 5.9 * (tR - tL);
       Mz += 5.9 * (tR - tL) * 0;
+      if (this.alive && !this.grounded && V > 6) {
+        const pitchAuth = clamp2(0.2 + 0.8 * a.elev * a.stab, 0.2, 1);
+        const rollAuth = clamp2(0.2 + 0.8 * ailAvg, 0.2, 1);
+        const yawAuth = clamp2(0.25 + 0.75 * a.rud, 0.25, 1);
+        const wxT = expo(this.pitchS) * 0.48;
+        Mx += iX * 2.9 * pitchAuth * (wxT - wx);
+        const rw = _v4.set(1, 0, 0).applyQuaternion(this.quat);
+        const bank = Math.asin(clamp2(-rw.y, -1, 1));
+        let wzT = -expo(this.rollS) * 0.92;
+        const levelW = clamp2(1 - Math.abs(this.rollS) / 0.12, 0, 1);
+        wzT += -bank * 0.85 * levelW;
+        Mz += iZ * 3.9 * rollAuth * (wzT - wz);
+        let wyT = -expo(this.yawS) * 0.32;
+        const coord = -clamp2(G * Math.tan(clamp2(bank, -1.2, 1.2)) / Math.max(24, V), -0.45, 0.45);
+        wyT += coord * 0.85;
+        My += iY * 2.4 * yawAuth * (wyT - wy);
+      }
       _fGround.set(0, 0, 0);
       _mGround.set(0, 0, 0);
       this.groundContacts = 0;
@@ -35343,11 +35798,11 @@ void main() {
           const gy = this.world.heightAt(_wp.x, _wp.z);
           const pen = gy - _wp.y;
           if (pen > -0.02) {
-            this.world.normalAt(_wp.x, _wp.z, _n);
-            if (_n.y < 0.5) _n.set(0, 1, 0);
+            this.world.normalAt(_wp.x, _wp.z, _n2);
+            if (_n2.y < 0.5) _n2.set(0, 1, 0);
             _r.copy(_wp).sub(this.pos);
             const vP = _v2.copy(this.vel).add(_v3.copy(_omegaW).cross(_r));
-            const vn = vP.dot(_n);
+            const vn = vP.dot(_n2);
             const isMain = part.id.startsWith("main");
             const k = isMain ? 76e4 : 39e4;
             const cD = isMain ? 15e4 : 8e4;
@@ -35360,16 +35815,16 @@ void main() {
               const e = part.obj.matrixWorld.elements;
               _v4.set(e[8], 0, e[10]);
               if (_v4.lengthSq() < 1e-4) _v4.set(0, 0, 1);
-              _v4.addScaledVector(_n, -_v4.dot(_n));
+              _v4.addScaledVector(_n2, -_v4.dot(_n2));
               if (_v4.lengthSq() < 1e-4) _v4.set(0, 0, 1);
               _v4.normalize();
-              _v5.crossVectors(_n, _v4).normalize();
+              _v5.crossVectors(_n2, _v4).normalize();
               const vRoll = vP.dot(_v4);
               const vLat = vP.dot(_v5);
               const fLat = clamp2(-vLat * 95e3, -0.82 * Fn, 0.82 * Fn);
               const muLong = 0.014 + this.brakeS * 0.66;
               let fLong = clamp2(-vRoll * 42e3, -muLong * Fn, muLong * Fn);
-              _v3.copy(_n).multiplyScalar(Fn).addScaledVector(_v4, fLong).addScaledVector(_v5, fLat);
+              _v3.copy(_n2).multiplyScalar(Fn).addScaledVector(_v4, fLong).addScaledVector(_v5, fLat);
               _fGround.add(_v3);
               _mGround.add(_v2.copy(_r).cross(_v3));
               if (!isMain && vRoll > -0.5) noseSteer = 1;
@@ -35435,6 +35890,7 @@ void main() {
       const world = this.world, sw = world.static;
       _omegaW.copy(this.omega).applyQuaternion(this.quat);
       const hits = [];
+      const nearTrees = world.treesNear ? world.treesNear(this.pos.x, this.pos.z, 30) : [];
       let globalPen = 0, gpx = 0, gpy = 0, gpz = 0, gnx = 0, gny = 1, gnz = 0;
       const t = this.time;
       for (let pi = 0; pi < this.parts.length; pi++) {
@@ -35448,6 +35904,27 @@ void main() {
         let partPen = 0, pnx = 0, pny = 1, pnz = 0, ppx = 0, ppy = 0, ppz = 0;
         for (let k = 0; k < pts.length; k++) {
           _wp.copy(pts[k]).applyMatrix4(wm);
+          if (nearTrees.length) {
+            for (let ti = 0; ti < nearTrees.length; ti++) {
+              const tr = nearTrees[ti];
+              if (tr.down) continue;
+              const tdx = _wp.x - tr.x, tdz = _wp.z - tr.z;
+              if (tdx * tdx + tdz * tdz < tr.collR * tr.collR && _wp.y > tr.baseY - 0.3 && _wp.y < tr.baseY + tr.height) {
+                if (world.knockTree(tr, this.vel.x, this.vel.z)) {
+                  _r.copy(_wp).sub(this.pos);
+                  const vP = _v3.copy(this.vel).add(_v4.copy(_omegaW).cross(_r));
+                  const sp = Math.min(11, 2 + vP.length() * 0.16);
+                  const dd = Math.hypot(tdx, tdz) || 1e-3;
+                  hits.push({ part, speed: sp, x: _wp.x, y: _wp.y, z: _wp.z, nx: tdx / dd, ny: 0.35, nz: tdz / dd, tree: tr });
+                  if (this.fx.leaves) this.fx.leaves(_wp.x, _wp.y, _wp.z, this.vel.x, this.vel.z, tr.scale || 1);
+                  this.shake = Math.max(this.shake, 0.2);
+                  this.treesHit++;
+                  this.onEvent("tree", { tree: tr, speed: vP.length() });
+                }
+                break;
+              }
+            }
+          }
           let pen = 0, nx = 0, ny = 1, nz = 0;
           const gy = world.heightAt(_wp.x, _wp.z);
           if (_wp.y < gy) {
@@ -35529,6 +36006,7 @@ void main() {
       let dmg = Math.pow(excess, 1.55) * (46 + Math.min(66, part.mass * 0.055));
       if (part.zone === "fuselage_window") dmg *= 1.6;
       if (part.zone === "gear") dmg *= 0.85;
+      if (h.tree) dmg *= 0.28;
       dmg = Math.min(dmg, 160);
       const before = part.damage;
       part.damage = before + dmg;
@@ -35545,7 +36023,12 @@ void main() {
         if (this.rng() < chance) this.ignitePart(part);
       }
       if (part.damage >= 100) {
-        this.detachPart(part, { speed, x, y, z, nx, ny, nz });
+        if (isStructuralPart(part)) {
+          const count = 2 + Math.floor(this.rng() * 3);
+          this.shatterPart(part, { speed, x, y, z, nx, ny, nz, count });
+        } else {
+          this.detachPart(part, { speed, x, y, z, nx, ny, nz });
+        }
       }
     }
     ignitePart(part) {
@@ -35586,7 +36069,7 @@ void main() {
         if (this.rng() < chance) burning = true;
       }
       const dm = part.mass * this.massScale;
-      this.debris.add({
+      const body = this.debris.add({
         obj: part.obj,
         vel: vPoint,
         angVel: ang,
@@ -35614,6 +36097,94 @@ void main() {
       if (part.zone.startsWith("fuselage") || part.zone === "cockpit" || part.zone === "nose" || part.zone === "tail") {
         this.shake = Math.max(this.shake, 0.35);
       }
+      return body;
+    }
+    /**
+     * Break a hit structural part into randomised 3D shards of its own
+     * geometry (skin, livery, windows and internals stay recognisable).
+     */
+    shatterPart(part, info = {}) {
+      if (!part.attached) return [];
+      this.root.updateMatrixWorld(true);
+      const wpos = new Vector3();
+      part.obj.getWorldPosition(wpos);
+      const hitWorld = info.x !== void 0 ? new Vector3(info.x, info.y, info.z) : null;
+      const count = info.count ?? 2 + Math.floor(this.rng() * 3);
+      const fragments = buildShards(part, { count, rng: this.rng, hitWorld, shadows: this.world.quality >= 1 });
+      if (!fragments.length) {
+        const b = this.detachPart(part, info);
+        return b ? [b] : [];
+      }
+      part.attached = false;
+      this.partsDetached++;
+      _omegaW.copy(this.omega).applyQuaternion(this.quat);
+      const rel = wpos.clone().sub(this.pos);
+      const baseVel = this.vel.clone().add(_v4.copy(_omegaW).cross(rel));
+      const sp = info.speed ?? 0;
+      if (part.obj.parent) part.obj.parent.remove(part.obj);
+      const flammable = part.zone.startsWith("engine") || part.zone.startsWith("wing") || part.zone === "fuselage" || part.zone === "tail" || part.id === "belly_fairing";
+      let burning = part.burning;
+      if (!burning && flammable && sp > 8) {
+        const chance = clamp2(0.12 + part.fireScale * 0.22 + (part.zone.startsWith("engine") ? 0.28 : 0) + sp * 6e-3, 0, 0.9);
+        if (this.rng() < chance) burning = true;
+      }
+      const rng = this.rng;
+      const dm = part.mass * this.massScale;
+      const out = [];
+      let remainingShare = 1;
+      for (let i = 0; i < fragments.length; i++) {
+        const fr = fragments[i];
+        const g = fr.group;
+        this.scene.add(g);
+        const radial = _v1.copy(fr.centroid).sub(wpos);
+        if (radial.lengthSq() < 1e-6) radial.set(rng() - 0.5, rng() - 0.5, rng() - 0.5);
+        radial.normalize();
+        const vel = baseVel.clone();
+        if (info.nx !== void 0) {
+          vel.addScaledVector(_v2.set(info.nx, info.ny, info.nz), clamp2(sp * 0.3, 0, 20) * (0.4 + rng() * 0.7));
+        }
+        const burst = (info.breakup ? 2.8 : 1.2) + clamp2(sp * 0.07, 0, 4.5);
+        vel.addScaledVector(radial, burst * (0.45 + rng() * 0.85));
+        vel.x += (rng() - 0.5) * burst * 1.1;
+        vel.y += (rng() - 0.32) * burst + (info.breakup ? 1.1 + rng() * 3 : 0);
+        vel.z += (rng() - 0.5) * burst * 1.1;
+        const ang = _omegaW.clone().multiplyScalar(0.55);
+        ang.x += (rng() - 0.5) * (2.2 + sp * 0.16);
+        ang.y += (rng() - 0.5) * (2.2 + sp * 0.16);
+        ang.z += (rng() - 0.5) * (2.2 + sp * 0.16);
+        const share = i === fragments.length - 1 ? remainingShare : Math.max(0.05, fr.massShare);
+        remainingShare = Math.max(0, remainingShare - share);
+        const mass = Math.max(6, dm * share);
+        const body = this.debris.add({
+          obj: g,
+          vel,
+          angVel: ang,
+          points: fr.points,
+          mass,
+          radius: fr.radius,
+          burning,
+          fireScale: Math.max(0.35, part.fireScale * (0.7 + rng() * 0.5)),
+          flammable,
+          restitution: (part.restitution ?? 0.16) + 0.04,
+          mu: part.mu ?? 0.6,
+          name: part.id + "_shard"
+        });
+        out.push(body);
+      }
+      part.burning = burning;
+      if (sp > 10) this.shake = Math.max(this.shake, clamp2(sp / 55, 0.12, 0.85));
+      this.onEvent("detach", { part, speed: sp, burning, shards: out.length });
+      if (burning && sp > 10) {
+        this.fx.burst(wpos.x, wpos.y, wpos.z, 0.9, baseVel);
+      } else if (sp > 5) {
+        this.fx.sparks(wpos.x, wpos.y, wpos.z, info.nx ?? 0, 0.5, info.nz ?? 0, 12, 11);
+      }
+      this.mass = Math.max(3500, this.mass - dm);
+      this.recomputeAero();
+      if (part.zone.startsWith("fuselage") || part.zone === "cockpit" || part.zone === "nose" || part.zone === "tail") {
+        this.shake = Math.max(this.shake, 0.35);
+      }
+      return out;
     }
     beginBreakup() {
       if (this.destroyed) return;
@@ -35630,14 +36201,25 @@ void main() {
       this.onEvent("destroyed", { pos: centre });
       const remaining = this.parts.filter((p) => p.attached);
       const V = this.vel.length();
+      const added = [];
       for (const part of remaining) {
-        const sp = Math.max(8, V * 0.12);
-        this.detachPart(part, { speed: sp, breakup: true });
+        if (part.zone === "fuselage_window") {
+          part.attached = false;
+          this.partsDetached++;
+          if (part.obj.parent) part.obj.parent.remove(part.obj);
+          continue;
+        }
+        const sp = Math.max(8, V * 0.12) + (this.rng() - 0.5) * 12;
+        if (isStructuralPart(part)) {
+          const count = 2 + Math.floor(this.rng() * 2.6);
+          added.push(...this.shatterPart(part, { speed: Math.max(6, sp), breakup: true, count }));
+        } else {
+          const b = this.detachPart(part, { speed: Math.max(6, sp), breakup: true });
+          if (b) added.push(b);
+        }
       }
-      const bs = this.debris.bodies;
-      for (let i = Math.max(0, bs.length - remaining.length); i < bs.length; i++) {
-        const b = bs[i];
-        if (this.rng() < 0.35 || b.name.startsWith("fuselage") || b.name.startsWith("fan") || b.name.startsWith("wing_inner")) {
+      for (const b of added) {
+        if (this.rng() < 0.32 || b.name.startsWith("fuselage") || b.name.startsWith("fan") || b.name.startsWith("wing_inner")) {
           b.burning = true;
           b.fireScale = Math.max(b.fireScale, 0.9 + this.rng() * 0.8);
           b.exploded = true;
@@ -35728,19 +36310,19 @@ void main() {
     }
   };
 
-  // ../src/sim/debris.js
+  // src/sim/debris.js
   var G2 = 9.81;
   var _q2 = new Quaternion();
   var _wp2 = new Vector3();
   var _r2 = new Vector3();
-  var _n2 = new Vector3();
+  var _n3 = new Vector3();
   var _vp = new Vector3();
   var _rxn = new Vector3();
   var _t = new Vector3();
   var _rxt = new Vector3();
   var _tmp = new Vector3();
   var _tn2 = new Vector3();
-  var _c = new Vector3();
+  var _c2 = new Vector3();
   var _out2 = { pen: 0, nx: 0, ny: 1, nz: 0, col: null };
   function integrateQuatWorld(q, wx, wy, wz, dt) {
     const qx = q.x, qy = q.y, qz = q.z, qw = q.w;
@@ -35816,7 +36398,12 @@ void main() {
       });
     }
     clear() {
-      for (const b of this.bodies) if (b.obj.parent) b.obj.parent.remove(b.obj);
+      for (const b of this.bodies) {
+        if (b.obj && b.obj.parent) b.obj.parent.remove(b.obj);
+        if (b.obj) b.obj.traverse((o) => {
+          if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+        });
+      }
       this.bodies.length = 0;
     }
     get activeCount() {
@@ -35825,19 +36412,19 @@ void main() {
     resolveContact(b, cx, cy, cz, nx, ny, nz, pen, eScale = 1) {
       const obj = b.obj;
       _r2.set(cx - obj.position.x, cy - obj.position.y, cz - obj.position.z);
-      _n2.set(nx, ny, nz);
+      _n3.set(nx, ny, nz);
       _vp.copy(b.vel).add(_tmp.copy(b.angVel).cross(_r2));
-      const vn = _vp.dot(_n2);
+      const vn = _vp.dot(_n3);
       b.contact = true;
       if (vn < 0) {
-        _rxn.copy(_r2).cross(_n2);
+        _rxn.copy(_r2).cross(_n3);
         const invEff = b.invMass + _rxn.lengthSq() * b.invInertia;
         const e = -vn > 1.6 ? b.restitution * eScale : 0;
         const j = -(1 + e) * vn / invEff;
-        b.vel.addScaledVector(_n2, j * b.invMass);
+        b.vel.addScaledVector(_n3, j * b.invMass);
         b.angVel.addScaledVector(_rxn, j * b.invInertia);
         _vp.copy(b.vel).add(_tmp.copy(b.angVel).cross(_r2));
-        _t.copy(_vp).addScaledVector(_n2, -_vp.dot(_n2));
+        _t.copy(_vp).addScaledVector(_n3, -_vp.dot(_n3));
         const vt = _t.length();
         if (vt > 0.03) {
           _t.multiplyScalar(1 / vt);
@@ -35932,15 +36519,24 @@ void main() {
           }
         }
         const cr = b.colRadius;
-        _c.copy(obj.position);
-        const hit = sw.sphere(_c.x, _c.y, _c.z, cr, _out2);
+        _c2.copy(obj.position);
+        const hit = sw.sphere(_c2.x, _c2.y, _c2.z, cr, _out2);
         if (hit) {
           const nx = _out2.nx, ny = _out2.ny, nz = _out2.nz;
-          const px2 = _c.x - nx * (cr - Math.min(_out2.pen, cr) * 0.5);
-          const py2 = _c.y - ny * (cr - Math.min(_out2.pen, cr) * 0.5);
-          const pz2 = _c.z - nz * (cr - Math.min(_out2.pen, cr) * 0.5);
+          const px2 = _c2.x - nx * (cr - Math.min(_out2.pen, cr) * 0.5);
+          const py2 = _c2.y - ny * (cr - Math.min(_out2.pen, cr) * 0.5);
+          const pz2 = _c2.z - nz * (cr - Math.min(_out2.pen, cr) * 0.5);
           this.resolveContact(b, px2, py2, pz2, nx, ny, nz, _out2.pen, 0.8);
           b.vel.multiplyScalar(0.985);
+        }
+        if (world.treeHitSphere) {
+          const tr = world.treeHitSphere(obj.position.x, obj.position.y, obj.position.z, cr);
+          if (tr) {
+            world.knockTree(tr, b.vel.x + (obj.position.x - tr.x) * 0.4, b.vel.z + (obj.position.z - tr.z) * 0.4);
+            if (fx && fx.leaves) fx.leaves(obj.position.x, obj.position.y, obj.position.z, b.vel.x, b.vel.z, tr.scale || 1);
+            b.vel.x *= 0.86;
+            b.vel.z *= 0.86;
+          }
         }
         const speed2 = b.vel.lengthSq(), spin2 = b.angVel.lengthSq();
         if (b.contact && speed2 < 0.22 && spin2 < 0.35) {
@@ -36031,7 +36627,7 @@ void main() {
     return out;
   }
 
-  // ../src/fx.js
+  // src/fx.js
   function makeDotTexture() {
     const S = 64;
     const c = makeCanvas(S, S), g = c.getContext("2d");
@@ -36451,6 +37047,36 @@ void main() {
         });
       }
     }
+    /** Torn foliage when the aircraft or debris clips a tree. */
+    leaves(x, y, z, vx, vz, scale = 1) {
+      const n = Math.round((this.low ? 8 : 16) * Math.min(1.6, 0.7 + scale * 0.4));
+      for (let i = 0; i < n; i++) {
+        const dark = this.rnd(0.6, 1.15);
+        this.smoke.spawn({
+          x: x + this.rnd(-1, 1) * scale,
+          y: y + this.rnd(-0.5, 1.5) * scale,
+          z: z + this.rnd(-1, 1) * scale,
+          vx: vx * 0.35 + this.rnd(-3.5, 3.5),
+          vy: this.rnd(0.5, 4),
+          vz: vz * 0.35 + this.rnd(-3.5, 3.5),
+          life: this.rnd(0.8, 1.7),
+          drag: 1.7,
+          grav: 4.2,
+          turb: 2.4,
+          fade: "smoke",
+          s0: this.rnd(0.28, 0.55) * scale,
+          s1: this.rnd(0.12, 0.25) * scale,
+          a0: this.rnd(0.55, 0.85),
+          r0: 0.2 * dark + this.rnd(0, 0.14),
+          g0: 0.38 * dark + this.rnd(0, 0.14),
+          b0: 0.1 * dark,
+          r1: 0.22,
+          g1: 0.23,
+          b1: 0.1,
+          seed: this.rnd(10)
+        });
+      }
+    }
     update(dt) {
       this.time += dt;
       this.fire.update(dt);
@@ -36471,7 +37097,7 @@ void main() {
     }
   };
 
-  // ../src/audio.js
+  // src/audio.js
   var GameAudio = class {
     constructor() {
       this.ctx = null;
@@ -36637,7 +37263,7 @@ void main() {
     }
   };
 
-  // ../src/controls.js
+  // src/controls.js
   var Controls2 = class {
     constructor(handlers = {}) {
       this.h = handlers;
@@ -36877,7 +37503,7 @@ void main() {
     }
   };
 
-  // ../src/main.js
+  // src/main.js
   var $ = (id) => document.getElementById(id);
   var VIEW_NAMES = ["chase", "wing", "nose"];
   var VIEW_LABELS = ["\u0421\u0417\u0410\u0414\u0418", "\u0421\u0411\u041E\u041A\u0423", "\u041D\u041E\u0421"];
@@ -36990,7 +37616,7 @@ void main() {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.outputColorSpace = SRGBColorSpace;
     renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = lowQuality ? PCFShadowMap : PCFSoftShadowMap;
     const scene = new Scene();
@@ -36998,19 +37624,19 @@ void main() {
     const skyTex = textures.sky;
     skyTex.mapping = EquirectangularReflectionMapping;
     scene.background = skyTex;
-    scene.backgroundIntensity = 1;
-    scene.fog = new Fog(12374237, 1600, 13e3);
+    scene.backgroundIntensity = 1.04;
+    scene.fog = new Fog(12111839, 1100, 14e3);
     const envSrc = textures.skyEnv;
     envSrc.mapping = EquirectangularReflectionMapping;
     const pmrem = new PMREMGenerator(renderer);
     const envRT = pmrem.fromEquirectangular(envSrc);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 1;
+    scene.environmentIntensity = 1.12;
     pmrem.dispose();
-    const hemi = new HemisphereLight(11981567, 6117956, 0.5);
+    const hemi = new HemisphereLight(12178687, 6249284, 0.55);
     scene.add(hemi);
     const sunDir = new Vector3(0.48, 0.81, 0.345).normalize();
-    const sun = new DirectionalLight(16773334, 3.05);
+    const sun = new DirectionalLight(16773593, 3.2);
     sun.position.copy(sunDir).multiplyScalar(520);
     sun.castShadow = true;
     const shadowRes = lowQuality ? 1024 : 2048;
@@ -37027,7 +37653,7 @@ void main() {
     sun.shadow.normalBias = lowQuality ? 0.95 : 0.6;
     scene.add(sun);
     scene.add(sun.target);
-    const rim = new DirectionalLight(10340095, 0.28);
+    const rim = new DirectionalLight(10340095, 0.34);
     rim.position.set(-sunDir.x, 0.35, -sunDir.z).multiplyScalar(300);
     scene.add(rim);
     for (const k of ["grassColor", "grassNormal", "grassRough", "grassAO"]) {
@@ -37045,7 +37671,7 @@ void main() {
     world.generate(4242);
     world.terrainMesh.castShadow = false;
     const fx = new FXSystem(scene, world, { low: lowQuality });
-    const debris = new DebrisSystem(scene, world, fx, { maxBodies: 170, rng: mulberry32(20903) });
+    const debris = new DebrisSystem(scene, world, fx, { maxBodies: 200, rng: mulberry32(20903) });
     const audio = new GameAudio();
     setLoad(93, "\u0421\u0431\u043E\u0440\u043A\u0430 Airbus A320\u2026");
     const mats = createAircraftMaterials({ simple: lowQuality });
@@ -37216,8 +37842,10 @@ void main() {
       clockLast = performance.now() / 1e3;
       if (game.sim) disposeSim(game.sim);
       fx.clear();
+      world.resetTrees();
       game.mode = mode;
       const model = buildA320(mats);
+      const simSeed = (Date.now() & 4294967295 ^ Math.floor(Math.random() * 4294967295)) >>> 0;
       const sim = new AircraftSim({
         model,
         scene,
@@ -37226,7 +37854,7 @@ void main() {
         debris,
         audio,
         onEvent: handleEvent,
-        rng: mulberry32(41760 ^ (mode === "runway" ? 4660 : 40503))
+        rng: mulberry32(simSeed || 1)
       });
       game.sim = sim;
       const start = mode === "runway" ? getRunwayStart(world) : getAirStart(world);
@@ -37274,14 +37902,6 @@ void main() {
         _desired.set(o.center.x + Math.sin(o.angle) * o.radius, o.center.y + o.height, o.center.z + Math.cos(o.angle) * o.radius);
         _look.copy(o.center);
         _look.y += 3;
-        if ((camera.aspect || 1.6) > 1.25) {
-          const shift = 0.34 * o.radius;
-          const rx = Math.cos(o.angle), rz = -Math.sin(o.angle);
-          _desired.x += rx * shift;
-          _desired.z += rz * shift;
-          _look.x += rx * shift;
-          _look.z += rz * shift;
-        }
         lambda = 1.5;
       } else {
         cam.orbit = null;
@@ -37347,6 +37967,7 @@ void main() {
     function updateFlow(dt) {
       const sim = game.sim;
       if (!sim) return;
+      world.update(dt);
       if (hintTimer > 0) {
         hintTimer -= dt;
         if (hintTimer <= 0 && hud.hint) hud.hint.classList.add("fade");
@@ -37588,6 +38209,9 @@ void main() {
           burningParts: sim.burningParts.length,
           maxImpact: sim.maxImpact,
           maxG: sim.maxG,
+          shards: debris.bodies.filter((b) => String(b.name).endsWith("_shard")).length,
+          treesHit: sim.treesHit || 0,
+          treesDown: world.trees ? world.trees.filter((t2) => t2.down).length : 0,
           crashOverlay: false,
           restartAlert: !!(hud.btnRestart && hud.btnRestart.classList.contains("alert")),
           view: VIEW_NAMES[cam.mode],

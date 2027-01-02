@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { clamp, lerp, damp, smoothstep } from '../utils.js';
 import { poseAircraft } from '../aircraft/a320.js';
+import { buildShards, isStructuralPart } from '../aircraft/shatter.js';
+
+/** Gentle expo curve: fine near the centre, full authority at the stops. */
+function expo(v) {
+  const m = Math.abs(v);
+  return Math.sign(v) * (0.55 * m + 0.45 * m * m);
+}
 
 const G = 9.81;
 const SW = 122.6;      // wing area m^2
@@ -77,6 +84,7 @@ export class AircraftSim {
     this.maxG = 1;
     this.maxImpact = 0;
     this.partsDetached = 0;
+    this.treesHit = 0;
     this.initialParts = this.parts.length;
     this.everAirborne = false;
     this.crashedAt = null;
@@ -122,7 +130,7 @@ export class AircraftSim {
     this.ctrl.pitch = 0; this.ctrl.roll = 0; this.ctrl.yaw = 0; this.ctrl.brake = 0;
     this.pitchS = 0; this.rollS = 0; this.yawS = 0; this.brakeS = 0;
     this.airborne = false; this.grounded = false; this.everAirborne = false;
-    this.maxG = 1; this.maxImpact = 0; this.partsDetached = 0;
+    this.maxG = 1; this.maxImpact = 0; this.partsDetached = 0; this.treesHit = 0;
     this.crashedAt = null;
     this.burningParts.length = 0; this.smokingParts.length = 0;
     this.aero = { areaL: 1, areaR: 1, flapL: 1, flapR: 1, ailL: 1, ailR: 1, elev: 1, rud: 1, thL: 1, thR: 1, stab: 1 };
@@ -216,12 +224,12 @@ export class AircraftSim {
     this.flightTime += dt;
 
     // ---- smooth pilot inputs ----
-    this.pitchS = damp(this.pitchS, this.ctrl.pitch, 7, dt);
-    this.rollS = damp(this.rollS, this.ctrl.roll, 8, dt);
+    this.pitchS = damp(this.pitchS, this.ctrl.pitch, 6, dt);
+    this.rollS = damp(this.rollS, this.ctrl.roll, 7, dt);
     this.yawS = damp(this.yawS, this.ctrl.yaw, 6, dt);
     this.brakeS = damp(this.brakeS, this.ctrl.brake, 10, dt);
-    if (this.ctrl.pitch === 0) this.pitchS = damp(this.pitchS, 0, 4, dt);
-    if (this.ctrl.roll === 0) this.rollS = damp(this.rollS, 0, 5, dt);
+    if (this.ctrl.pitch === 0) this.pitchS = damp(this.pitchS, 0, 3.6, dt);
+    if (this.ctrl.roll === 0) this.rollS = damp(this.rollS, 0, 4.2, dt);
     if (this.ctrl.yaw === 0) this.yawS = damp(this.yawS, 0, 5, dt);
 
     // ---- throttle spool & configuration ----
@@ -325,6 +333,35 @@ export class AircraftSim {
     My += 5.9 * (tR - tL);
     // roll from asymmetric thrust (engine out)
     Mz += 5.9 * (tR - tL) * 0.0; // engines on wing: yaw dominant, roll handled via dihedral
+
+    // ---- Airbus-style flight control augmentation ----
+    // Rate-command / attitude-hold assists that make the aircraft smooth and
+    // forgiving on touch and keyboard: gentle expo near centre, damped pitch
+    // rate hold, wings-level roll assist and turn coordination. Authority
+    // degrades realistically if the control surfaces were torn away.
+    if (this.alive && !this.grounded && V > 6) {
+      const pitchAuth = clamp(0.2 + 0.8 * a.elev * a.stab, 0.2, 1);
+      const rollAuth = clamp(0.2 + 0.8 * ailAvg, 0.2, 1);
+      const yawAuth = clamp(0.25 + 0.75 * a.rud, 0.25, 1);
+
+      // pitch: stick commands a smooth pitch rate, hands-off holds attitude
+      const wxT = expo(this.pitchS) * 0.48;
+      Mx += iX * 2.9 * pitchAuth * (wxT - wx);
+
+      // roll: stick commands roll rate; hands-off gently wings-level
+      const rw = _v4.set(1, 0, 0).applyQuaternion(this.quat);
+      const bank = Math.asin(clamp(-rw.y, -1, 1));
+      let wzT = -expo(this.rollS) * 0.92;
+      const levelW = clamp(1 - Math.abs(this.rollS) / 0.12, 0, 1);
+      wzT += -bank * 0.85 * levelW;
+      Mz += iZ * 3.9 * rollAuth * (wzT - wz);
+
+      // yaw: rudder + gentle turn coordination from bank angle
+      let wyT = -expo(this.yawS) * 0.32;
+      const coord = -clamp((G * Math.tan(clamp(bank, -1.2, 1.2))) / Math.max(24, V), -0.45, 0.45);
+      wyT += coord * 0.85;
+      My += iY * 2.4 * yawAuth * (wyT - wy);
+    }
 
     // ground forces (world frame)
     _fGround.set(0, 0, 0);
@@ -457,6 +494,8 @@ export class AircraftSim {
     const world = this.world, sw = world.static;
     _omegaW.copy(this.omega).applyQuaternion(this.quat);
     const hits = [];
+    // Broad-phase: only trees close to the airframe can be struck this step.
+    const nearTrees = world.treesNear ? world.treesNear(this.pos.x, this.pos.z, 30) : [];
     let globalPen = 0, gpx = 0, gpy = 0, gpz = 0, gnx = 0, gny = 1, gnz = 0;
     const t = this.time;
     for (let pi = 0; pi < this.parts.length; pi++) {
@@ -470,6 +509,28 @@ export class AircraftSim {
       let partPen = 0, pnx = 0, pny = 1, pnz = 0, ppx = 0, ppy = 0, ppz = 0;
       for (let k = 0; k < pts.length; k++) {
         _wp.copy(pts[k]).applyMatrix4(wm);
+        // ---- trees: the aircraft mows them down ----
+        if (nearTrees.length) {
+          for (let ti = 0; ti < nearTrees.length; ti++) {
+            const tr = nearTrees[ti];
+            if (tr.down) continue;
+            const tdx = _wp.x - tr.x, tdz = _wp.z - tr.z;
+            if (tdx * tdx + tdz * tdz < tr.collR * tr.collR && _wp.y > tr.baseY - 0.3 && _wp.y < tr.baseY + tr.height) {
+              if (world.knockTree(tr, this.vel.x, this.vel.z)) {
+                _r.copy(_wp).sub(this.pos);
+                const vP = _v3.copy(this.vel).add(_v4.copy(_omegaW).cross(_r));
+                const sp = Math.min(11, 2 + vP.length() * 0.16);
+                const dd = Math.hypot(tdx, tdz) || 0.001;
+                hits.push({ part, speed: sp, x: _wp.x, y: _wp.y, z: _wp.z, nx: tdx / dd, ny: 0.35, nz: tdz / dd, tree: tr });
+                if (this.fx.leaves) this.fx.leaves(_wp.x, _wp.y, _wp.z, this.vel.x, this.vel.z, tr.scale || 1);
+                this.shake = Math.max(this.shake, 0.2);
+                this.treesHit++;
+                this.onEvent('tree', { tree: tr, speed: vP.length() });
+              }
+              break;
+            }
+          }
+        }
         let pen = 0, nx = 0, ny = 1, nz = 0;
         const gy = world.heightAt(_wp.x, _wp.z);
         if (_wp.y < gy) {
@@ -533,6 +594,7 @@ export class AircraftSim {
     let dmg = Math.pow(excess, 1.55) * (46 + Math.min(66, part.mass * 0.055));
     if (part.zone === 'fuselage_window') dmg *= 1.6;
     if (part.zone === 'gear') dmg *= 0.85;
+    if (h.tree) dmg *= 0.28; // branches are soft compared with concrete
     dmg = Math.min(dmg, 160);
     const before = part.damage;
     part.damage = before + dmg;
@@ -550,7 +612,12 @@ export class AircraftSim {
       if (this.rng() < chance) this.ignitePart(part);
     }
     if (part.damage >= 100) {
-      this.detachPart(part, { speed, x, y, z, nx, ny, nz });
+      if (isStructuralPart(part)) {
+        const count = 2 + Math.floor(this.rng() * 3);
+        this.shatterPart(part, { speed, x, y, z, nx, ny, nz, count });
+      } else {
+        this.detachPart(part, { speed, x, y, z, nx, ny, nz });
+      }
     }
   }
 
@@ -596,7 +663,7 @@ export class AircraftSim {
       if (this.rng() < chance) burning = true;
     }
     const dm = part.mass * this.massScale;
-    this.debris.add({
+    const body = this.debris.add({
       obj: part.obj, vel: vPoint, angVel: ang,
       points: part.points, mass: dm, radius: part.radius, half: part.half,
       burning, fireScale: part.fireScale, flammable,
@@ -618,6 +685,98 @@ export class AircraftSim {
     if (part.zone.startsWith('fuselage') || part.zone === 'cockpit' || part.zone === 'nose' || part.zone === 'tail') {
       this.shake = Math.max(this.shake, 0.35);
     }
+    return body;
+  }
+
+  /**
+   * Break a hit structural part into randomised 3D shards of its own
+   * geometry (skin, livery, windows and internals stay recognisable).
+   */
+  shatterPart(part, info = {}) {
+    if (!part.attached) return [];
+    this.root.updateMatrixWorld(true);
+    const wpos = new THREE.Vector3(); part.obj.getWorldPosition(wpos);
+    const hitWorld = info.x !== undefined ? new THREE.Vector3(info.x, info.y, info.z) : null;
+    const count = info.count ?? (2 + Math.floor(this.rng() * 3));
+    const fragments = buildShards(part, { count, rng: this.rng, hitWorld, shadows: this.world.quality >= 1 });
+    if (!fragments.length) {
+      const b = this.detachPart(part, info);
+      return b ? [b] : [];
+    }
+
+    part.attached = false;
+    this.partsDetached++;
+    _omegaW.copy(this.omega).applyQuaternion(this.quat);
+    const rel = wpos.clone().sub(this.pos);
+    const baseVel = this.vel.clone().add(_v4.copy(_omegaW).cross(rel));
+    const sp = info.speed ?? 0;
+
+    // remove the intact mesh from the airframe; shards replace it in the scene
+    if (part.obj.parent) part.obj.parent.remove(part.obj);
+
+    const flammable = part.zone.startsWith('engine') || part.zone.startsWith('wing') || part.zone === 'fuselage' || part.zone === 'tail' || part.id === 'belly_fairing';
+    let burning = part.burning;
+    if (!burning && flammable && sp > 8) {
+      const chance = clamp(0.12 + part.fireScale * 0.22 + (part.zone.startsWith('engine') ? 0.28 : 0) + sp * 0.006, 0, 0.9);
+      if (this.rng() < chance) burning = true;
+    }
+
+    const rng = this.rng;
+    const dm = part.mass * this.massScale;
+    const out = [];
+    let remainingShare = 1;
+    for (let i = 0; i < fragments.length; i++) {
+      const fr = fragments[i];
+      const g = fr.group;
+      this.scene.add(g);
+
+      // velocity = local airframe velocity + radial burst + impact spray
+      const radial = _v1.copy(fr.centroid).sub(wpos);
+      if (radial.lengthSq() < 1e-6) radial.set(rng() - 0.5, rng() - 0.5, rng() - 0.5);
+      radial.normalize();
+      const vel = baseVel.clone();
+      if (info.nx !== undefined) {
+        vel.addScaledVector(_v2.set(info.nx, info.ny, info.nz), clamp(sp * 0.3, 0, 20) * (0.4 + rng() * 0.7));
+      }
+      const burst = (info.breakup ? 2.8 : 1.2) + clamp(sp * 0.07, 0, 4.5);
+      vel.addScaledVector(radial, burst * (0.45 + rng() * 0.85));
+      vel.x += (rng() - 0.5) * burst * 1.1;
+      vel.y += (rng() - 0.32) * burst + (info.breakup ? 1.1 + rng() * 3.0 : 0);
+      vel.z += (rng() - 0.5) * burst * 1.1;
+
+      const ang = _omegaW.clone().multiplyScalar(0.55);
+      ang.x += (rng() - 0.5) * (2.2 + sp * 0.16);
+      ang.y += (rng() - 0.5) * (2.2 + sp * 0.16);
+      ang.z += (rng() - 0.5) * (2.2 + sp * 0.16);
+
+      const share = i === fragments.length - 1 ? remainingShare : Math.max(0.05, fr.massShare);
+      remainingShare = Math.max(0, remainingShare - share);
+      const mass = Math.max(6, dm * share);
+      const body = this.debris.add({
+        obj: g, vel, angVel: ang, points: fr.points, mass,
+        radius: fr.radius, burning,
+        fireScale: Math.max(0.35, part.fireScale * (0.7 + rng() * 0.5)),
+        flammable, restitution: (part.restitution ?? 0.16) + 0.04, mu: part.mu ?? 0.6,
+        name: part.id + '_shard',
+      });
+      out.push(body);
+    }
+    part.burning = burning;
+
+    if (sp > 10) this.shake = Math.max(this.shake, clamp(sp / 55, 0.12, 0.85));
+    this.onEvent('detach', { part, speed: sp, burning, shards: out.length });
+    if (burning && sp > 10) {
+      this.fx.burst(wpos.x, wpos.y, wpos.z, 0.9, baseVel);
+    } else if (sp > 5) {
+      this.fx.sparks(wpos.x, wpos.y, wpos.z, info.nx ?? 0, 0.5, info.nz ?? 0, 12, 11);
+    }
+
+    this.mass = Math.max(3500, this.mass - dm);
+    this.recomputeAero();
+    if (part.zone.startsWith('fuselage') || part.zone === 'cockpit' || part.zone === 'nose' || part.zone === 'tail') {
+      this.shake = Math.max(this.shake, 0.35);
+    }
+    return out;
   }
 
   beginBreakup() {
@@ -634,18 +793,31 @@ export class AircraftSim {
     if (this.audio) this.audio.explosion(1.0);
     this.shake = 1.2;
     this.onEvent('destroyed', { pos: centre });
-    // break every remaining attached part into physics debris
+    // break every remaining attached part into physics debris: structural
+    // panels shatter into random shards, small fittings detach whole
     const remaining = this.parts.filter((p) => p.attached);
     const V = this.vel.length();
+    const added = [];
     for (const part of remaining) {
-      const sp = Math.max(8, V * 0.12);
-      this.detachPart(part, { speed: sp, breakup: true });
+      if (part.zone === 'fuselage_window') {
+        // tiny cabin panes are torn away without costing physics bodies
+        part.attached = false;
+        this.partsDetached++;
+        if (part.obj.parent) part.obj.parent.remove(part.obj);
+        continue;
+      }
+      const sp = Math.max(8, V * 0.12) + (this.rng() - 0.5) * 12;
+      if (isStructuralPart(part)) {
+        const count = 2 + Math.floor(this.rng() * 2.6);
+        added.push(...this.shatterPart(part, { speed: Math.max(6, sp), breakup: true, count }));
+      } else {
+        const b = this.detachPart(part, { speed: Math.max(6, sp), breakup: true });
+        if (b) added.push(b);
+      }
     }
     // some debris gets lit
-    const bs = this.debris.bodies;
-    for (let i = Math.max(0, bs.length - remaining.length); i < bs.length; i++) {
-      const b = bs[i];
-      if (this.rng() < 0.35 || b.name.startsWith('fuselage') || b.name.startsWith('fan') || b.name.startsWith('wing_inner')) {
+    for (const b of added) {
+      if (this.rng() < 0.32 || b.name.startsWith('fuselage') || b.name.startsWith('fan') || b.name.startsWith('wing_inner')) {
         b.burning = true; b.fireScale = Math.max(b.fireScale, 0.9 + this.rng() * 0.8); b.exploded = true;
       }
     }

@@ -74,7 +74,10 @@ export class DebrisSystem {
   }
 
   clear() {
-    for (const b of this.bodies) if (b.obj.parent) b.obj.parent.remove(b.obj);
+    for (const b of this.bodies) {
+      if (b.obj && b.obj.parent) b.obj.parent.remove(b.obj);
+      if (b.obj) b.obj.traverse((o) => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); });
+    }
     this.bodies.length = 0;
   }
 
@@ -202,6 +205,16 @@ export class DebrisSystem {
         this.resolveContact(b, px, py, pz, nx, ny, nz, _out.pen, 0.8);
         // extra damping against structures
         b.vel.multiplyScalar(0.985);
+      }
+
+      // ---- trees: debris knocked into trunks/canopies fells them too ----
+      if (world.treeHitSphere) {
+        const tr = world.treeHitSphere(obj.position.x, obj.position.y, obj.position.z, cr);
+        if (tr) {
+          world.knockTree(tr, b.vel.x + (obj.position.x - tr.x) * 0.4, b.vel.z + (obj.position.z - tr.z) * 0.4);
+          if (fx && fx.leaves) fx.leaves(obj.position.x, obj.position.y, obj.position.z, b.vel.x, b.vel.z, tr.scale || 1);
+          b.vel.x *= 0.86; b.vel.z *= 0.86;
+        }
       }
 
       // ---- sleep management ----

@@ -292,6 +292,22 @@ export class FXSystem {
     }
   }
 
+  /** Torn foliage when the aircraft or debris clips a tree. */
+  leaves(x, y, z, vx, vz, scale = 1) {
+    const n = Math.round((this.low ? 8 : 16) * Math.min(1.6, 0.7 + scale * 0.4));
+    for (let i = 0; i < n; i++) {
+      const dark = this.rnd(0.6, 1.15);
+      this.smoke.spawn({
+        x: x + this.rnd(-1, 1) * scale, y: y + this.rnd(-0.5, 1.5) * scale, z: z + this.rnd(-1, 1) * scale,
+        vx: vx * 0.35 + this.rnd(-3.5, 3.5), vy: this.rnd(0.5, 4.0), vz: vz * 0.35 + this.rnd(-3.5, 3.5),
+        life: this.rnd(0.8, 1.7), drag: 1.7, grav: 4.2, turb: 2.4, fade: 'smoke',
+        s0: this.rnd(0.28, 0.55) * scale, s1: this.rnd(0.12, 0.25) * scale, a0: this.rnd(0.55, 0.85),
+        r0: 0.20 * dark + this.rnd(0, 0.14), g0: 0.38 * dark + this.rnd(0, 0.14), b0: 0.10 * dark,
+        r1: 0.22, g1: 0.23, b1: 0.1, seed: this.rnd(10),
+      });
+    }
+  }
+
   update(dt) {
     this.time += dt;
     this.fire.update(dt);
