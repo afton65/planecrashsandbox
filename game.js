@@ -37054,6 +37054,7 @@ void main() {
     createLivery(mats);
     const game = { sim: null, mode: "air" };
     let paused = false;
+    let debugInput = null;
     let started = false;
     let loadingHidden = false;
     let renderFrames = 0;
@@ -37248,6 +37249,9 @@ void main() {
     }
     function resetMode(mode) {
       mode = mode === "runway" ? "runway" : "air";
+      paused = false;
+      debugInput = null;
+      clockLast = performance.now() / 1e3;
       if (game.sim) disposeSim(game.sim);
       fx.clear();
       game.mode = mode;
@@ -37310,6 +37314,14 @@ void main() {
         _desired.set(o.center.x + Math.sin(o.angle) * o.radius, o.center.y + o.height, o.center.z + Math.cos(o.angle) * o.radius);
         _look.copy(o.center);
         _look.y += 3;
+        if ((camera.aspect || 1.6) > 1.25) {
+          const shift = 0.34 * o.radius;
+          const rx = Math.cos(o.angle), rz = -Math.sin(o.angle);
+          _desired.x += rx * shift;
+          _desired.z += rz * shift;
+          _look.x += rx * shift;
+          _look.z += rz * shift;
+        }
         lambda = 1.5;
       } else {
         cam.orbit = null;
@@ -37363,6 +37375,11 @@ void main() {
       const sim = game.sim;
       if (!sim) return;
       const inp = controls.read(dt);
+      if (debugInput) {
+        for (const k of ["pitch", "roll", "yaw", "brake"]) {
+          if (debugInput[k] !== void 0) inp[k] = debugInput[k];
+        }
+      }
       sim.setControls({ pitch: inp.pitch, roll: inp.roll, yaw: inp.yaw, brake: inp.brake });
       sim.step(dt);
       debris.update(dt);
@@ -37561,7 +37578,8 @@ void main() {
         controls.setThrottle(t, true);
       },
       setInput(c) {
-        game.sim?.setControls(c || {});
+        debugInput = c ? { ...c } : null;
+        if (debugInput) game.sim?.setControls(debugInput);
       },
       setPose({ x, y, z, yaw, pitch, roll, speed = 110, throttle, gearDown } = {}) {
         const sim = game.sim;

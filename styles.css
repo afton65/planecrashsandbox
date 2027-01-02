@@ -243,6 +243,16 @@ html, body {
   transition: opacity 0.45s ease, visibility 0.45s;
 }
 .overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+/* keep the burning wreck visible behind the crash report */
+#crash { background: radial-gradient(ellipse at 50% 48%, rgba(6, 12, 18, 0.34), rgba(2, 6, 12, 0.82)); }
+@media (min-width: 1000px) {
+  #crash {
+    justify-content: flex-end; padding-right: clamp(32px, 6vw, 100px);
+    background: radial-gradient(ellipse at 30% 52%, rgba(4, 10, 16, 0.1) 0%, rgba(2, 6, 12, 0.55) 58%, rgba(2, 5, 10, 0.88) 100%);
+  }
+  #crash .crash-card { width: min(500px, 46vw); }
+  #crash .crash-title { font-size: 54px; }
+}
 
 .load-card { text-align: center; max-width: 520px; width: 100%; }
 .load-logo { font-family: var(--display); font-size: clamp(38px, 8vw, 64px); letter-spacing: 0.04em; color: #fff; text-shadow: 0 0 32px rgba(69, 217, 238, 0.45); }
