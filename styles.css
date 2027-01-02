@@ -47,6 +47,30 @@ html, body {
   box-shadow: var(--shadow);
 }
 
+/* ============================ RESTART BUTTON ============================ */
+.restart-btn {
+  position: absolute; top: calc(18px + var(--sat)); right: calc(18px + var(--sar));
+  height: 44px; padding: 0 16px 0 12px; display: inline-flex; align-items: center; gap: 8px;
+  border-radius: 14px; cursor: pointer; color: var(--ink);
+  font-family: var(--font); font-weight: 800; font-size: 11px; letter-spacing: 0.14em;
+  background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow);
+  outline: none; z-index: 2;
+  transition: transform 0.08s, border-color 0.15s, background 0.15s, color 0.15s;
+}
+.restart-btn svg { width: 18px; height: 18px; color: var(--cyan); flex: none; }
+.restart-btn:hover { border-color: rgba(69, 217, 238, 0.65); }
+.restart-btn:active { transform: scale(0.96); }
+.restart-btn.alert {
+  color: #fff; border-color: rgba(255, 82, 69, 0.85);
+  background: linear-gradient(180deg, rgba(130, 26, 20, 0.94), rgba(62, 12, 12, 0.9));
+  animation: restartPulse 0.9s ease-in-out infinite alternate;
+}
+.restart-btn.alert svg { color: #ffd9d4; }
+@keyframes restartPulse {
+  from { box-shadow: 0 0 14px rgba(255, 82, 69, 0.35), var(--shadow); }
+  to { box-shadow: 0 0 32px rgba(255, 82, 69, 0.8), var(--shadow); }
+}
+
 /* ============================ HUD LEFT ============================ */
 #hud-left {
   position: absolute;
@@ -95,7 +119,7 @@ html, body {
 /* ============================ RIGHT PANEL ============================ */
 #right-panel {
   position: absolute;
-  top: calc(18px + var(--sat)); right: calc(18px + var(--sar));
+  top: calc(72px + var(--sat)); right: calc(18px + var(--sar));
   width: 178px; display: flex; flex-direction: column; gap: 10px;
 }
 .thr-block { padding: 10px 12px 10px; border-radius: 20px; }
@@ -243,16 +267,6 @@ html, body {
   transition: opacity 0.45s ease, visibility 0.45s;
 }
 .overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
-/* keep the burning wreck visible behind the crash report */
-#crash { background: radial-gradient(ellipse at 50% 48%, rgba(6, 12, 18, 0.34), rgba(2, 6, 12, 0.82)); }
-@media (min-width: 1000px) {
-  #crash {
-    justify-content: flex-end; padding-right: clamp(32px, 6vw, 100px);
-    background: radial-gradient(ellipse at 30% 52%, rgba(4, 10, 16, 0.1) 0%, rgba(2, 6, 12, 0.55) 58%, rgba(2, 5, 10, 0.88) 100%);
-  }
-  #crash .crash-card { width: min(500px, 46vw); }
-  #crash .crash-title { font-size: 54px; }
-}
 
 .load-card { text-align: center; max-width: 520px; width: 100%; }
 .load-logo { font-family: var(--display); font-size: clamp(38px, 8vw, 64px); letter-spacing: 0.04em; color: #fff; text-shadow: 0 0 32px rgba(69, 217, 238, 0.45); }
@@ -262,32 +276,6 @@ html, body {
 .load-bar i { display: block; height: 100%; width: 4%; border-radius: 99px; background: linear-gradient(90deg, var(--cyan-deep), var(--cyan), #e5fdff); box-shadow: 0 0 18px rgba(69, 217, 238, 0.8); transition: width 0.25s ease; }
 .load-txt { font-size: 12px; color: var(--muted); letter-spacing: 0.06em; }
 .load-error { color: var(--red); font-weight: 700; margin-top: 10px; }
-
-.crash-card {
-  width: min(560px, 100%); max-height: 100%; overflow: auto;
-  background: linear-gradient(180deg, rgba(28, 12, 12, 0.92), rgba(8, 14, 22, 0.94));
-  border: 1px solid rgba(255, 120, 96, 0.35); border-radius: 24px;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 80px rgba(255, 80, 50, 0.12);
-  padding: 24px 26px 22px; animation: cardIn 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.1);
-}
-@keyframes cardIn { from { transform: translateY(16px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
-.crash-kicker { font-size: 10px; font-weight: 800; letter-spacing: 0.24em; color: var(--red); }
-.crash-title { font-family: var(--display); font-weight: 400; font-size: clamp(38px, 8vw, 58px); line-height: 1; margin: 8px 0 8px; color: #fff; letter-spacing: 0.03em; text-shadow: 0 0 34px rgba(255, 82, 69, 0.5); }
-.crash-reason { margin: 0 0 16px; color: #d7c5c2; font-size: 13.5px; line-height: 1.45; }
-.crash-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px; }
-.crash-stats > div { background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 9px 10px 10px; }
-.crash-stats label { display: block; font-size: 8.5px; font-weight: 800; letter-spacing: 0.13em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
-.crash-stats b { font-family: var(--display); font-weight: 400; font-size: 17px; color: #fff; font-variant-numeric: tabular-nums; }
-.crash-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.btn {
-  flex: 1 1 auto; min-height: 48px; padding: 0 18px; border-radius: 14px; cursor: pointer;
-  font-family: var(--font); font-weight: 800; font-size: 12px; letter-spacing: 0.12em;
-  color: var(--ink); background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18);
-  transition: transform 0.08s, background 0.15s, border-color 0.15s;
-}
-.btn:hover { border-color: rgba(69, 217, 238, 0.6); }
-.btn:active { transform: scale(0.97); }
-.btn.primary { background: linear-gradient(180deg, #52e1f4, #149fba); color: #04202b; border-color: rgba(255, 255, 255, 0.4); box-shadow: 0 8px 24px rgba(40, 190, 220, 0.35); flex-basis: 100%; }
 
 .noscript { position: fixed; inset: 0; z-index: 99; display: flex; align-items: center; justify-content: center; background: #071320; padding: 24px; text-align: center; }
 
@@ -319,7 +307,9 @@ html, body {
   .damage-head span { font-size: 10px; }
   .dmg-bar { height: 5px; }
 
-  #right-panel { top: calc(8px + var(--sat)); right: calc(8px + var(--sar)); width: 132px; gap: 7px; }
+  #right-panel { top: calc(54px + var(--sat)); right: calc(8px + var(--sar)); width: 132px; gap: 7px; }
+  .restart-btn { top: calc(8px + var(--sat)); right: calc(8px + var(--sar)); height: 38px; padding: 0 12px 0 9px; gap: 6px; font-size: 9px; border-radius: 12px; }
+  .restart-btn svg { width: 15px; height: 15px; }
   .thr-block { padding: 7px 8px 7px; border-radius: 16px; }
   .thr-head { margin-bottom: 5px; }
   .thr-label { font-size: 8.5px; letter-spacing: 0.12em; }
@@ -351,11 +341,6 @@ html, body {
   #hint { display: none; }
   .warn { font-size: 16px; padding: 7px 15px; letter-spacing: 0.08em; }
   #warnings { top: calc(23% + var(--sat)); }
-  .crash-card { padding: 18px 16px 16px; border-radius: 20px; }
-  .crash-stats { grid-template-columns: repeat(2, 1fr); gap: 6px; }
-  .crash-stats b { font-size: 15px; }
-  .crash-reason { font-size: 12.5px; margin-bottom: 12px; }
-  .btn { font-size: 11px; min-height: 45px; padding: 0 12px; }
 }
 
 @media (max-height: 560px) {
@@ -366,7 +351,8 @@ html, body {
   .tele-cell { padding: 2px 6px 3px; }
   .tele-cell label { font-size: 7px; }
   .tele-cell b { font-size: 13px; }
-  #right-panel { width: 152px; gap: 6px; }
+  #right-panel { top: calc(56px + var(--sat)); width: 152px; gap: 6px; }
+  .restart-btn { top: calc(10px + var(--sat)); height: 38px; }
   .throttle { height: 104px; }
   .thr-block { padding: 6px 10px; }
   .thr-engines { margin-top: 9px; }
@@ -383,10 +369,11 @@ html, body {
 @media (max-width: 380px) {
   #hud-left { width: 168px; }
   #right-panel { width: 122px; }
+  .restart-btn { padding: 0 10px 0 8px; font-size: 8.5px; letter-spacing: 0.1em; }
   .speed-main { font-size: 29px; min-width: 66px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .warn.show { animation: none; }
-  .crash-card { animation: none; }
+  .restart-btn.alert { animation: none; }
 }

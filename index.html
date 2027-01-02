@@ -45,6 +45,12 @@
       </div>
     </section>
 
+    <!-- ================= TOP RIGHT: RESTART ================= -->
+    <button id="btnRestart" class="restart-btn" type="button" aria-label="Перезапустить полёт">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>РЕСТАРТ</span>
+    </button>
+
     <!-- ================= TOP RIGHT: THROTTLE + GEAR + BRAKE ================= -->
     <section id="right-panel" aria-label="Управление тягой и шасси">
       <div class="thr-block glass">
@@ -100,29 +106,7 @@
       </div>
     </div>
 
-    <div id="hint">Тяни ручку · газ справа · <b>G</b> шасси · <b>Пробел</b> тормоз</div>
-  </div>
-
-  <!-- ================= CRASH REPORT ================= -->
-  <div id="crash" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="crashTitle">
-    <div class="crash-card">
-      <div class="crash-kicker">ОТЧЁТ О РАЗРУШЕНИИ КОНСТРУКЦИИ</div>
-      <h1 id="crashTitle" class="crash-title">КРУШЕНИЕ</h1>
-      <p id="crashReason" class="crash-reason">Фюзеляж разрушен при ударе о землю.</p>
-      <div class="crash-stats">
-        <div><label>Время полёта</label><b id="stTime">0:00</b></div>
-        <div><label>Отделено частей</label><b id="stParts">0</b></div>
-        <div><label>Макс. перегрузка</label><b id="stG">1.0 G</b></div>
-        <div><label>Макс. удар</label><b id="stImp">0 м/с</b></div>
-        <div><label>Скорость удара</label><b id="stSpeed">0 км/ч</b></div>
-        <div><label>Уцелело обломков</label><b id="stDebris">0</b></div>
-      </div>
-      <div class="crash-actions">
-        <button id="crashRetry" class="btn primary" type="button">НОВЫЙ ПОЛЁТ</button>
-        <button id="crashAir" class="btn" type="button">В ВОЗДУХЕ</button>
-        <button id="crashRwy" class="btn" type="button">НА ВПП</button>
-      </div>
-    </div>
+    <div id="hint">Ручка: вниз — набор, вверх — снижение · <b>G</b> шасси · <b>Пробел</b> тормоз</div>
   </div>
 
   <!-- ================= LOADING ================= -->

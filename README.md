@@ -20,14 +20,19 @@
 
 # A320 Flight & Crash Lab
 
-A browser-based 3D Airbus A320 flight and crash sandbox built with Three.js and WebGPU (with automatic WebGL fallback). It features an A320 with procedural livery, HDRI-based sky, procedural terrain and airport, flight dynamics, touch/keyboard controls, detachable parts, rigid-body debris, fire, smoke and crash reporting.
+A browser-based 3D Airbus A320 flight and crash sandbox built with Three.js and WebGPU (with automatic WebGL fallback). It features an A320 with procedural livery, HDRI-based sky, realistic PBR lighting with real-time sun shadows, procedural terrain and airport, flight dynamics, touch/keyboard controls, detachable parts, rigid-body debris and fire. There is no blocking crash window: the aircraft orbits the wreck site when destroyed and the always-available **РЕСТАРТ** button in the top-right corner restarts the current mode.
 
 ## Controls
 
-- **Mouse / touch joystick (bottom left):** pitch and roll
+- **Joystick (bottom left):** drag **down** to pull back and climb, drag **up** to push the nose down and descend; left/right rolls the aircraft (yoke/airliner convention)
 - **Throttle slider (top right):** engine thrust
 - **Gear / Brake buttons:** landing gear and wheel brakes (`G`, `Space`)
-- **Keyboard:** `W/A/S/D` or arrows (pitch/roll), `Q/E` rudder, `Shift`/`Ctrl` or `Z/X` throttle, `G` gear, `B`/`Space` brake, `V` view, `M` sound, `R` restart, `1` air start, `2` runway start
+- **РЕСТАРТ (top right, always visible):** restart the current mode; **В ВОЗДУХЕ / НА ВПП** buttons (bottom right) start a fresh flight in the air or on the runway
+- **Keyboard:** `W/↑` descend, `S/↓` climb, `A/D` or `←/→` roll, `Q/E` rudder, `Shift`/`Ctrl` or `Z/X` throttle, `G` gear, `B`/`Space` brake, `V` view, `M` sound, `R` restart, `1` air start, `2` runway start
+
+## Lighting
+
+PBR image-based lighting from a PMREM sky environment, a warm key sun aligned with the bright spot of the HDRI sky, sky/ground hemisphere fill and bounce rim light, real-time PCF shadow maps (aircraft, buildings and debris cast shadows on the terrain in both quality modes), ACES filmic tone mapping and matching atmospheric fog.
 
 ## Build & run
 
