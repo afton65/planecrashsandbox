@@ -36646,7 +36646,7 @@ void main() {
       this.brake = 0;
       this.keys = /* @__PURE__ */ new Set();
       this.el = {};
-      for (const id of ["joy", "joyKnob", "throttle", "throttleFill", "throttleKnob", "thrVal", "btnGear", "btnBrake", "btnView", "btnSound", "btnAir", "btnRwy", "btnRetry", "crashAir", "crashRwy", "crashRetry"]) {
+      for (const id of ["joy", "joyKnob", "throttle", "throttleFill", "throttleKnob", "thrVal", "btnGear", "btnBrake", "btnView", "btnSound", "btnAir", "btnRwy", "btnRestart"]) {
         this.el[id] = document.getElementById(id);
       }
       this._bindJoy();
@@ -36673,7 +36673,7 @@ void main() {
       }
       const nx = dx / max, ny = dy / max;
       this.joy.x = clamp2(nx, -1, 1);
-      this.joy.y = clamp2(-ny, -1, 1);
+      this.joy.y = clamp2(ny, -1, 1);
       this.el.joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
       this.el.joy.classList.add("active");
       this._emitJoy();
@@ -36817,10 +36817,7 @@ void main() {
       on("btnSound", () => this.h.onSound?.());
       on("btnAir", () => this.h.onRestart?.("air"));
       on("btnRwy", () => this.h.onRestart?.("runway"));
-      on("btnRetry", () => this.h.onRestart?.(this.h.lastMode?.() || "air"));
-      on("crashAir", () => this.h.onRestart?.("air"));
-      on("crashRwy", () => this.h.onRestart?.("runway"));
-      on("crashRetry", () => this.h.onRestart?.(this.h.lastMode?.() || "air"));
+      on("btnRestart", () => this.h.onRestart?.(this.h.lastMode?.() || "air"));
     }
     /* ---------------- keyboard ---------------- */
     _bindKeyboard() {
@@ -36856,8 +36853,8 @@ void main() {
     read(dt = 0.016) {
       const k = this.keys;
       let pitch = this.joy.y, roll = this.joy.x, yaw = 0;
-      if (k.has("ArrowUp") || k.has("KeyW")) pitch = 1;
-      if (k.has("ArrowDown") || k.has("KeyS")) pitch = -1;
+      if (k.has("ArrowDown") || k.has("KeyS")) pitch = 1;
+      if (k.has("ArrowUp") || k.has("KeyW")) pitch = -1;
       if (k.has("ArrowRight") || k.has("KeyD")) roll = 1;
       if (k.has("ArrowLeft") || k.has("KeyA")) roll = -1;
       if (k.has("KeyQ")) yaw = -1;
@@ -36994,42 +36991,43 @@ void main() {
     renderer.outputColorSpace = SRGBColorSpace;
     renderer.toneMapping = ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
-    renderer.shadowMap.enabled = !lowQuality;
-    renderer.shadowMap.type = PCFSoftShadowMap;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = lowQuality ? PCFShadowMap : PCFSoftShadowMap;
     const scene = new Scene();
     const camera = new PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 32e3);
     const skyTex = textures.sky;
     skyTex.mapping = EquirectangularReflectionMapping;
     scene.background = skyTex;
     scene.backgroundIntensity = 1;
-    scene.fog = new Fog(11126745, 1800, 13e3);
+    scene.fog = new Fog(12374237, 1600, 13e3);
     const envSrc = textures.skyEnv;
     envSrc.mapping = EquirectangularReflectionMapping;
     const pmrem = new PMREMGenerator(renderer);
     const envRT = pmrem.fromEquirectangular(envSrc);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = lowQuality ? 0.85 : 0.95;
+    scene.environmentIntensity = 1;
     pmrem.dispose();
-    const hemi = new HemisphereLight(12441855, 5333053, 0.72);
+    const hemi = new HemisphereLight(11981567, 6117956, 0.5);
     scene.add(hemi);
-    const sunDir = new Vector3(0.46, 0.7, 0.36).normalize();
-    const sun = new DirectionalLight(16773596, 2.55);
-    sun.position.copy(sunDir).multiplyScalar(400);
-    sun.castShadow = !lowQuality;
-    if (!lowQuality) {
-      sun.shadow.mapSize.set(2048, 2048);
-      sun.shadow.camera.near = 60;
-      sun.shadow.camera.far = 1500;
-      sun.shadow.camera.left = -70;
-      sun.shadow.camera.right = 70;
-      sun.shadow.camera.top = 70;
-      sun.shadow.camera.bottom = -70;
-      sun.shadow.bias = -35e-5;
-      sun.shadow.normalBias = 0.55;
-    }
+    const sunDir = new Vector3(0.48, 0.81, 0.345).normalize();
+    const sun = new DirectionalLight(16773334, 3.05);
+    sun.position.copy(sunDir).multiplyScalar(520);
+    sun.castShadow = true;
+    const shadowRes = lowQuality ? 1024 : 2048;
+    sun.shadow.mapSize.set(shadowRes, shadowRes);
+    const shadowSpan = lowQuality ? 68 : 78;
+    sun.shadow.camera.near = 80;
+    sun.shadow.camera.far = 1300;
+    sun.shadow.camera.left = -shadowSpan;
+    sun.shadow.camera.right = shadowSpan;
+    sun.shadow.camera.top = shadowSpan;
+    sun.shadow.camera.bottom = -shadowSpan;
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = lowQuality ? -7e-4 : -32e-5;
+    sun.shadow.normalBias = lowQuality ? 0.95 : 0.6;
     scene.add(sun);
     scene.add(sun.target);
-    const rim = new DirectionalLight(10274047, 0.35);
+    const rim = new DirectionalLight(10340095, 0.28);
     rim.position.set(-sunDir.x, 0.35, -sunDir.z).multiplyScalar(300);
     scene.add(rim);
     for (const k of ["grassColor", "grassNormal", "grassRough", "grassAO"]) {
@@ -37058,8 +37056,6 @@ void main() {
     let started = false;
     let loadingHidden = false;
     let renderFrames = 0;
-    let crashTimer = -1;
-    let crashInfo = null;
     let hintTimer = 14;
     let acc = 0;
     let clockLast = performance.now() / 1e3;
@@ -37094,15 +37090,8 @@ void main() {
       btnGear: $("btnGear"),
       btnView: $("btnView"),
       btnSound: $("btnSound"),
-      hint: $("hint"),
-      crash: $("crash"),
-      crashReason: $("crashReason"),
-      stTime: $("stTime"),
-      stParts: $("stParts"),
-      stG: $("stG"),
-      stImp: $("stImp"),
-      stSpeed: $("stSpeed"),
-      stDebris: $("stDebris")
+      btnRestart: $("btnRestart"),
+      hint: $("hint")
     };
     let hudAcc = 0, integrity = 100, integrityAcc = 0;
     let lastWarn = { stall: null, pull: null, over: null, fire: null };
@@ -37169,31 +37158,6 @@ void main() {
         hud.engR.classList.toggle("off", !eR);
       }
     }
-    function pickCrashReason(sim, speedKmh) {
-      const t = sim.telemetry;
-      const onRwy = t.onRunway || sim.grounded && Math.abs(sim.pos.x) < 60 && Math.abs(sim.pos.z) < 1600;
-      if (onRwy) return "\u0413\u0440\u0443\u0431\u0430\u044F \u043F\u043E\u0441\u0430\u0434\u043A\u0430 \u043D\u0430 \u0412\u041F\u041F: \u0448\u0430\u0441\u0441\u0438 \u0438 \u0444\u044E\u0437\u0435\u043B\u044F\u0436 \u043D\u0435 \u0432\u044B\u0434\u0435\u0440\u0436\u0430\u043B\u0438 \u0443\u0434\u0430\u0440, \u043A\u043E\u043D\u0441\u0442\u0440\u0443\u043A\u0446\u0438\u044F \u0440\u0430\u0437\u0440\u0443\u0448\u0435\u043D\u0430.";
-      if (speedKmh > 400) return "\u0421\u0442\u043E\u043B\u043A\u043D\u043E\u0432\u0435\u043D\u0438\u0435 \u0441 \u0440\u0435\u043B\u044C\u0435\u0444\u043E\u043C \u043D\u0430 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 " + Math.round(speedKmh) + " \u043A\u043C/\u0447: \u0444\u044E\u0437\u0435\u043B\u044F\u0436 \u0440\u0430\u0437\u043E\u0440\u0432\u0430\u043B\u043E, \u043E\u0431\u043B\u043E\u043C\u043A\u0438 \u0440\u0430\u0437\u0431\u0440\u043E\u0441\u0430\u043B\u043E \u043F\u043E \u043C\u0435\u0441\u0442\u043D\u043E\u0441\u0442\u0438.";
-      if (speedKmh > 180) return "\u0423\u0434\u0430\u0440 \u043E \u0437\u0435\u043C\u043B\u044E \u043D\u0430 \u0431\u043E\u043B\u044C\u0448\u043E\u0439 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u0440\u0430\u0437\u0440\u0443\u0448\u0438\u043B \u043F\u043B\u0430\u043D\u0435\u0440; \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043B\u0438 \u0438 \u043A\u0440\u044B\u043B\u044C\u044F \u043E\u0442\u043E\u0440\u0432\u0430\u043D\u044B.";
-      return "\u0416\u0451\u0441\u0442\u043A\u043E\u0435 \u043F\u0440\u0438\u0437\u0435\u043C\u043B\u0435\u043D\u0438\u0435 \u0432\u043D\u0435 \u0430\u044D\u0440\u043E\u0434\u0440\u043E\u043C\u0430: \u0441\u0442\u043E\u0439\u043A\u0438 \u0448\u0430\u0441\u0441\u0438 \u043F\u0440\u043E\u0431\u0438\u043B\u0438 \u0444\u044E\u0437\u0435\u043B\u044F\u0436, \u043D\u0430\u0447\u0430\u043B\u0441\u044F \u043F\u043E\u0436\u0430\u0440.";
-    }
-    function fmtTime(sec) {
-      const s = Math.max(0, Math.floor(sec));
-      return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-    }
-    function showCrashReport() {
-      const sim = game.sim;
-      if (!sim) return;
-      if (!crashInfo) crashInfo = { speed: sim.telemetry.kmh, reason: pickCrashReason(sim, sim.telemetry.kmh) };
-      hud.crashReason.textContent = crashInfo.reason;
-      hud.stTime.textContent = fmtTime(sim.airborneTime());
-      hud.stParts.textContent = String(sim.partsDetached);
-      hud.stG.textContent = Math.max(1, sim.maxG).toFixed(1) + " G";
-      hud.stImp.textContent = Math.round(sim.maxImpact) + " \u043C/\u0441";
-      hud.stSpeed.textContent = Math.round(crashInfo.speed) + " \u043A\u043C/\u0447";
-      hud.stDebris.textContent = String(debris.activeCount);
-      hud.crash.classList.remove("hidden");
-    }
     function beginOrbit(center, fallbackAngle = 0.4) {
       let hd = Math.hypot(camera.position.x - center.x, camera.position.z - center.z);
       let ang = Math.atan2(camera.position.x - center.x, camera.position.z - center.z);
@@ -37222,12 +37186,10 @@ void main() {
       } else if (type === "fire") {
         integrityAcc = 99;
       } else if (type === "destroyed") {
-        const speedKmh = sim.vel.length() * 3.6;
-        crashInfo = { speed: speedKmh, reason: pickCrashReason(sim, speedKmh) };
-        crashTimer = 2.1;
         beginOrbit(data.pos || sim.crashPos || sim.pos);
         integrityAcc = 99;
         if (hintTimer > 0) hintTimer = 0.01;
+        hud.btnRestart?.classList.add("alert");
       } else if (type === "touchdown") {
         sim.shake = Math.max(sim.shake, clamp2(Math.abs(data.vs || 0) / 6, 0.05, 0.4));
       }
@@ -37279,9 +37241,7 @@ void main() {
       cam.boost = 0;
       cam.mode = 0;
       acc = 0;
-      crashTimer = -1;
-      crashInfo = null;
-      hud.crash.classList.add("hidden");
+      hud.btnRestart?.classList.remove("alert");
       integrity = 100;
       integrityAcc = 0;
       hudAcc = 0;
@@ -37387,13 +37347,6 @@ void main() {
     function updateFlow(dt) {
       const sim = game.sim;
       if (!sim) return;
-      if (crashTimer > 0) {
-        crashTimer -= dt;
-        if (crashTimer <= 0) {
-          crashTimer = -1;
-          showCrashReport();
-        }
-      }
       if (hintTimer > 0) {
         hintTimer -= dt;
         if (hintTimer <= 0 && hud.hint) hud.hint.classList.add("fade");
@@ -37635,7 +37588,8 @@ void main() {
           burningParts: sim.burningParts.length,
           maxImpact: sim.maxImpact,
           maxG: sim.maxG,
-          crashOverlay: !hud.crash.classList.contains("hidden"),
+          crashOverlay: false,
+          restartAlert: !!(hud.btnRestart && hud.btnRestart.classList.contains("alert")),
           view: VIEW_NAMES[cam.mode],
           paused,
           frames: renderFrames

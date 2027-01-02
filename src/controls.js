@@ -9,7 +9,7 @@ export class Controls {
     this.brake = 0;
     this.keys = new Set();
     this.el = {};
-    for (const id of ['joy', 'joyKnob', 'throttle', 'throttleFill', 'throttleKnob', 'thrVal', 'btnGear', 'btnBrake', 'btnView', 'btnSound', 'btnAir', 'btnRwy', 'btnRetry', 'crashAir', 'crashRwy', 'crashRetry']) {
+    for (const id of ['joy', 'joyKnob', 'throttle', 'throttleFill', 'throttleKnob', 'thrVal', 'btnGear', 'btnBrake', 'btnView', 'btnSound', 'btnAir', 'btnRwy', 'btnRestart']) {
       this.el[id] = document.getElementById(id);
     }
     this._bindJoy();
@@ -33,7 +33,7 @@ export class Controls {
     if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
     const nx = dx / max, ny = dy / max;
     this.joy.x = clamp(nx, -1, 1);
-    this.joy.y = clamp(-ny, -1, 1); // up = climb
+    this.joy.y = clamp(ny, -1, 1); // yoke convention: pull the stick down to climb, push up to descend
     this.el.joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
     this.el.joy.classList.add('active');
     this._emitJoy();
@@ -138,10 +138,7 @@ export class Controls {
     on('btnSound', () => this.h.onSound?.());
     on('btnAir', () => this.h.onRestart?.('air'));
     on('btnRwy', () => this.h.onRestart?.('runway'));
-    on('btnRetry', () => this.h.onRestart?.(this.h.lastMode?.() || 'air'));
-    on('crashAir', () => this.h.onRestart?.('air'));
-    on('crashRwy', () => this.h.onRestart?.('runway'));
-    on('crashRetry', () => this.h.onRestart?.(this.h.lastMode?.() || 'air'));
+    on('btnRestart', () => this.h.onRestart?.(this.h.lastMode?.() || 'air'));
   }
 
   /* ---------------- keyboard ---------------- */
@@ -169,8 +166,9 @@ export class Controls {
   read(dt = 0.016) {
     const k = this.keys;
     let pitch = this.joy.y, roll = this.joy.x, yaw = 0;
-    if (k.has('ArrowUp') || k.has('KeyW')) pitch = 1;
-    if (k.has('ArrowDown') || k.has('KeyS')) pitch = -1;
+    // yoke convention: hold down / S to pull back and climb, up / W to push the nose down
+    if (k.has('ArrowDown') || k.has('KeyS')) pitch = 1;
+    if (k.has('ArrowUp') || k.has('KeyW')) pitch = -1;
     if (k.has('ArrowRight') || k.has('KeyD')) roll = 1;
     if (k.has('ArrowLeft') || k.has('KeyA')) roll = -1;
     if (k.has('KeyQ')) yaw = -1;

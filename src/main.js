@@ -130,8 +130,9 @@ function startGame(textures, lowQuality) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
-  renderer.shadowMap.enabled = !lowQuality;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Real-time sun shadows on every device (smaller map on software renderers)
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = lowQuality ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
   /* ---------------- scene ---------------- */
   const scene = new THREE.Scene();
@@ -141,38 +142,40 @@ function startGame(textures, lowQuality) {
   skyTex.mapping = THREE.EquirectangularReflectionMapping;
   scene.background = skyTex;
   scene.backgroundIntensity = 1.0;
-  scene.fog = new THREE.Fog(0xa9c7d9, 1800, 13000);
+  scene.fog = new THREE.Fog(0xbcd0dd, 1600, 13000);
 
-  // environment map
+  // environment map (image-based lighting + reflections from the sky HDRI)
   const envSrc = textures.skyEnv;
   envSrc.mapping = THREE.EquirectangularReflectionMapping;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envRT = pmrem.fromEquirectangular(envSrc);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = lowQuality ? 0.85 : 0.95;
+  scene.environmentIntensity = 1.0;
   pmrem.dispose();
 
-  // lights
-  const hemi = new THREE.HemisphereLight(0xbdd8ff, 0x51603d, 0.72);
+  // Physically based outdoor lighting: warm key sun aligned with the bright
+  // spot of the sky HDRI, cool sky/ground hemisphere fill and a soft bounce rim.
+  const hemi = new THREE.HemisphereLight(0xb6d2ff, 0x5d5a44, 0.5);
   scene.add(hemi);
-  const sunDir = new THREE.Vector3(0.46, 0.70, 0.36).normalize();
-  const sun = new THREE.DirectionalLight(0xfff1dc, 2.55);
-  sun.position.copy(sunDir).multiplyScalar(400);
-  sun.castShadow = !lowQuality;
-  if (!lowQuality) {
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 60;
-    sun.shadow.camera.far = 1500;
-    sun.shadow.camera.left = -70;
-    sun.shadow.camera.right = 70;
-    sun.shadow.camera.top = 70;
-    sun.shadow.camera.bottom = -70;
-    sun.shadow.bias = -0.00035;
-    sun.shadow.normalBias = 0.55;
-  }
+  const sunDir = new THREE.Vector3(0.48, 0.81, 0.345).normalize();
+  const sun = new THREE.DirectionalLight(0xfff0d6, 3.05);
+  sun.position.copy(sunDir).multiplyScalar(520);
+  sun.castShadow = true;
+  const shadowRes = lowQuality ? 1024 : 2048;
+  sun.shadow.mapSize.set(shadowRes, shadowRes);
+  const shadowSpan = lowQuality ? 68 : 78;
+  sun.shadow.camera.near = 80;
+  sun.shadow.camera.far = 1300;
+  sun.shadow.camera.left = -shadowSpan;
+  sun.shadow.camera.right = shadowSpan;
+  sun.shadow.camera.top = shadowSpan;
+  sun.shadow.camera.bottom = -shadowSpan;
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = lowQuality ? -0.0007 : -0.00032;
+  sun.shadow.normalBias = lowQuality ? 0.95 : 0.6;
   scene.add(sun);
   scene.add(sun.target);
-  const rim = new THREE.DirectionalLight(0x9cc4ff, 0.35);
+  const rim = new THREE.DirectionalLight(0x9dc6ff, 0.28);
   rim.position.set(-sunDir.x, 0.35, -sunDir.z).multiplyScalar(300);
   scene.add(rim);
 
@@ -210,8 +213,6 @@ function startGame(textures, lowQuality) {
   let started = false;
   let loadingHidden = false;
   let renderFrames = 0;
-  let crashTimer = -1;
-  let crashInfo = null;
   let hintTimer = 14;
   let acc = 0;
   let clockLast = performance.now() / 1000;
@@ -231,9 +232,7 @@ function startGame(textures, lowQuality) {
     altVal: $('altVal'), vsVal: $('vsVal'), hdgVal: $('hdgVal'), gVal: $('gVal'),
     dmgVal: $('dmgVal'), dmgBar: $('dmgBar'), engL: $('engL'), engR: $('engR'),
     warnStall: $('warnStall'), warnPull: $('warnPull'), warnOver: $('warnOver'), warnFire: $('warnFire'),
-    btnGear: $('btnGear'), btnView: $('btnView'), btnSound: $('btnSound'), hint: $('hint'),
-    crash: $('crash'), crashReason: $('crashReason'), stTime: $('stTime'), stParts: $('stParts'),
-    stG: $('stG'), stImp: $('stImp'), stSpeed: $('stSpeed'), stDebris: $('stDebris'),
+    btnGear: $('btnGear'), btnView: $('btnView'), btnSound: $('btnSound'), btnRestart: $('btnRestart'), hint: $('hint'),
   };
   let hudAcc = 0, integrity = 100, integrityAcc = 0;
   let lastWarn = { stall: null, pull: null, over: null, fire: null };
@@ -305,34 +304,6 @@ function startGame(textures, lowQuality) {
     }
   }
 
-  /* ---------------- crash report ---------------- */
-  function pickCrashReason(sim, speedKmh) {
-    const t = sim.telemetry;
-    const onRwy = t.onRunway || (sim.grounded && Math.abs(sim.pos.x) < 60 && Math.abs(sim.pos.z) < 1600);
-    if (onRwy) return 'Грубая посадка на ВПП: шасси и фюзеляж не выдержали удар, конструкция разрушена.';
-    if (speedKmh > 400) return 'Столкновение с рельефом на скорости ' + Math.round(speedKmh) + ' км/ч: фюзеляж разорвало, обломки разбросало по местности.';
-    if (speedKmh > 180) return 'Удар о землю на большой скорости разрушил планер; двигатели и крылья оторваны.';
-    return 'Жёсткое приземление вне аэродрома: стойки шасси пробили фюзеляж, начался пожар.';
-  }
-
-  function fmtTime(sec) {
-    const s = Math.max(0, Math.floor(sec));
-    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  }
-
-  function showCrashReport() {
-    const sim = game.sim; if (!sim) return;
-    if (!crashInfo) crashInfo = { speed: sim.telemetry.kmh, reason: pickCrashReason(sim, sim.telemetry.kmh) };
-    hud.crashReason.textContent = crashInfo.reason;
-    hud.stTime.textContent = fmtTime(sim.airborneTime());
-    hud.stParts.textContent = String(sim.partsDetached);
-    hud.stG.textContent = Math.max(1, sim.maxG).toFixed(1) + ' G';
-    hud.stImp.textContent = Math.round(sim.maxImpact) + ' м/с';
-    hud.stSpeed.textContent = Math.round(crashInfo.speed) + ' км/ч';
-    hud.stDebris.textContent = String(debris.activeCount);
-    hud.crash.classList.remove('hidden');
-  }
-
   function beginOrbit(center, fallbackAngle = 0.4) {
     let hd = Math.hypot(camera.position.x - center.x, camera.position.z - center.z);
     let ang = Math.atan2(camera.position.x - center.x, camera.position.z - center.z);
@@ -359,12 +330,10 @@ function startGame(textures, lowQuality) {
     } else if (type === 'fire') {
       integrityAcc = 99;
     } else if (type === 'destroyed') {
-      const speedKmh = sim.vel.length() * 3.6;
-      crashInfo = { speed: speedKmh, reason: pickCrashReason(sim, speedKmh) };
-      crashTimer = 2.1;
       beginOrbit(data.pos || sim.crashPos || sim.pos);
       integrityAcc = 99;
       if (hintTimer > 0) hintTimer = 0.01;
+      hud.btnRestart?.classList.add('alert');
     } else if (type === 'touchdown') {
       sim.shake = Math.max(sim.shake, clamp(Math.abs(data.vs || 0) / 6, 0.05, 0.4));
     }
@@ -413,8 +382,7 @@ function startGame(textures, lowQuality) {
     // camera snap to the new aircraft
     cam.inited = false; cam.orbit = null; cam.boost = 0; cam.mode = 0;
     acc = 0;
-    crashTimer = -1; crashInfo = null;
-    hud.crash.classList.add('hidden');
+    hud.btnRestart?.classList.remove('alert');
     integrity = 100; integrityAcc = 0; hudAcc = 0;
     lastGearClass = ''; lastEngineState = '';
     lastWarn = { stall: null, pull: null, over: null, fire: null };
@@ -523,14 +491,6 @@ function startGame(textures, lowQuality) {
 
   function updateFlow(dt) {
     const sim = game.sim; if (!sim) return;
-    // crash report countdown
-    if (crashTimer > 0) {
-      crashTimer -= dt;
-      if (crashTimer <= 0) {
-        crashTimer = -1;
-        showCrashReport();
-      }
-    }
     // hint fade
     if (hintTimer > 0) {
       hintTimer -= dt;
@@ -691,7 +651,8 @@ function startGame(textures, lowQuality) {
         integrity, partsDetached: sim.partsDetached, partsAttached: sim.parts.filter((p) => p.attached).length,
         debris: debris.activeCount, burningBodies: debris.bodies.filter((b) => b.burning).length,
         burningParts: sim.burningParts.length, maxImpact: sim.maxImpact, maxG: sim.maxG,
-        crashOverlay: !hud.crash.classList.contains('hidden'),
+        crashOverlay: false,
+        restartAlert: !!(hud.btnRestart && hud.btnRestart.classList.contains('alert')),
         view: VIEW_NAMES[cam.mode], paused, frames: renderFrames,
       };
     },
