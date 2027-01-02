@@ -206,6 +206,7 @@ function startGame(textures, lowQuality) {
   /* ---------------- game state ---------------- */
   const game = { sim: null, mode: 'air' };
   let paused = false;
+  let debugInput = null; // optional scripted stick override from __A320.setInput()
   let started = false;
   let loadingHidden = false;
   let renderFrames = 0;
@@ -387,6 +388,9 @@ function startGame(textures, lowQuality) {
 
   function resetMode(mode) {
     mode = mode === 'runway' ? 'runway' : 'air';
+    paused = false;
+    debugInput = null;
+    clockLast = performance.now() / 1000;
     if (game.sim) disposeSim(game.sim);
     fx.clear();
     game.mode = mode;
@@ -444,6 +448,13 @@ function startGame(textures, lowQuality) {
       o.height = damp(o.height, 25, 0.35, rdt);
       _desired.set(o.center.x + Math.sin(o.angle) * o.radius, o.center.y + o.height, o.center.z + Math.cos(o.angle) * o.radius);
       _look.copy(o.center); _look.y += 3.0;
+      // on wide screens the report card sits on the right, so pan the wreck to the left
+      if ((camera.aspect || 1.6) > 1.25) {
+        const shift = 0.34 * o.radius;
+        const rx = Math.cos(o.angle), rz = -Math.sin(o.angle);
+        _desired.x += rx * shift; _desired.z += rz * shift;
+        _look.x += rx * shift; _look.z += rz * shift;
+      }
       lambda = 1.5;
     } else {
       cam.orbit = null;
@@ -500,6 +511,11 @@ function startGame(textures, lowQuality) {
   function stepAll(dt) {
     const sim = game.sim; if (!sim) return;
     const inp = controls.read(dt);
+    if (debugInput) {
+      for (const k of ['pitch', 'roll', 'yaw', 'brake']) {
+        if (debugInput[k] !== undefined) inp[k] = debugInput[k];
+      }
+    }
     sim.setControls({ pitch: inp.pitch, roll: inp.roll, yaw: inp.yaw, brake: inp.brake });
     sim.step(dt);
     debris.update(dt);
@@ -644,7 +660,10 @@ function startGame(textures, lowQuality) {
     },
     setView(i) { cam.mode = ((i % VIEW_NAMES.length) + VIEW_NAMES.length) % VIEW_NAMES.length; cam.boost = 1.0; },
     setThrottle(t) { controls.setThrottle(t, true); },
-    setInput(c) { game.sim?.setControls(c || {}); },
+    setInput(c) {
+      debugInput = c ? { ...c } : null;
+      if (debugInput) game.sim?.setControls(debugInput);
+    },
     setPose({ x, y, z, yaw, pitch, roll, speed = 110, throttle, gearDown } = {}) {
       const sim = game.sim; if (!sim) return;
       if (x !== undefined) sim.pos.x = x;
