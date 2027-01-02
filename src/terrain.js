@@ -133,6 +133,7 @@ export class StaticWorld {
   }
 }
 const _v = new THREE.Vector3();
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
 /* ------------------------------------------------------------------ */
 /* Procedural textures used by the airport                             */
@@ -221,6 +222,16 @@ export class World {
     this.seed = 4242;
     this.resources = [];
     this.treasures = null;
+    this.treeGrid = new Map();
+    this.treeCell = 48;
+    this.trees = [];
+    this._fallingTrees = [];
+    this._treeMatDirty = false;
+    this._treeDummy = new THREE.Object3D();
+    this._qYaw = new THREE.Quaternion();
+    this._qFall = new THREE.Quaternion();
+    this._qTmp = new THREE.Quaternion();
+    this._axis = new THREE.Vector3();
     this._tmpN = new THREE.Vector3();
     this._out = { pen: 0, nx: 0, ny: 1, nz: 0, col: null };
   }
@@ -236,6 +247,9 @@ export class World {
     });
     this.group.clear();
     this.static.clear();
+    this.treeGrid.clear();
+    this.trees = [];
+    this._fallingTrees.length = 0;
   }
 
   rawHeight(x, z, seed) {
@@ -342,8 +356,8 @@ export class World {
     const T = this.tex;
     const mat = new THREE.MeshStandardMaterial({
       map: T.grassColor, normalMap: T.grassNormal, roughnessMap: T.grassRough,
-      roughness: 1.0, metalness: 0.0, vertexColors: true, envMapIntensity: 0.32,
-      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughness: 1.0, metalness: 0.0, vertexColors: true, envMapIntensity: 0.42,
+      normalScale: new THREE.Vector2(1.45, 1.45),
     });
     if (T.grassAO) { mat.aoMap = T.grassAO; mat.aoMapIntensity = 0.9; }
     mat.userData.keep = true;
@@ -358,7 +372,7 @@ export class World {
   _buildOuterGround() {
     const geo = new THREE.CircleGeometry(46000, 72);
     geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x4f7536, roughness: 1, metalness: 0 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x48693a, roughness: 1, metalness: 0 });
     mat.userData.keep = true;
     const m = new THREE.Mesh(geo, mat);
     m.position.y = 7.1;
@@ -372,15 +386,15 @@ export class World {
     asphaltTex.repeat.set(4, 260);
     asphaltTex.anisotropy = 16;
     this._asphaltTex = asphaltTex;
-    const asphaltMat = new THREE.MeshStandardMaterial({ map: asphaltTex, color: 0xbfc2c4, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.25 });
-    const asphaltMat2 = new THREE.MeshStandardMaterial({ map: asphaltTex.clone(), color: 0xaeb2b4, roughness: 0.9, metalness: 0.02 });
+    const asphaltMat = new THREE.MeshStandardMaterial({ map: asphaltTex, color: 0xc2c5c7, roughness: 0.72, metalness: 0.04, envMapIntensity: 0.45 });
+    const asphaltMat2 = new THREE.MeshStandardMaterial({ map: asphaltTex.clone(), color: 0xb0b4b6, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.4 });
     asphaltMat2.map.repeat.set(3, 200); asphaltMat2.map.needsUpdate = true;
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf0f1ec, roughness: 0.72, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xe6b32c, roughness: 0.75, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xc4352c, roughness: 0.7 });
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xc9cdcc, roughness: 0.82 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b3138, roughness: 0.66, metalness: 0.25 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x173b55, roughness: 0.12, metalness: 0.65, envMapIntensity: 1.2 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf0f1ec, roughness: 0.62, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xe6b32c, roughness: 0.66, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xc4352c, roughness: 0.62 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xc9cdcc, roughness: 0.74, envMapIntensity: 0.35 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b3138, roughness: 0.6, metalness: 0.28 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x173b55, roughness: 0.08, metalness: 0.72, envMapIntensity: 1.45 });
 
     const addFlat = (w, l, x, z, y, mat, rot = 0) => {
       const g = new THREE.PlaneGeometry(w, l); g.rotateX(-Math.PI / 2);
@@ -564,10 +578,10 @@ export class World {
   /* ---------------------------- trees ----------------------------- */
   _buildTrees(seed) {
     const rng = mulberry32(seed * 7 + 13);
-    const N = this.quality >= 1 ? 620 : 380;
+    const N = this.quality >= 1 ? 640 : 430;
     const list = [];
     let guard = 0;
-    while (list.length < N && guard++ < 6000) {
+    while (list.length < N && guard++ < 6500) {
       // clustered distribution over all map, avoiding airport & border
       const x = (rng() * 2 - 1) * 6100, z = (rng() * 2 - 1) * 6100;
       if (Math.abs(x) > 6100 || Math.abs(z) > 6100) continue;
@@ -580,44 +594,217 @@ export class World {
       const slope = 1 - this.normalAt(x, z, this._tmpN).y;
       if (slope > 0.16) continue;
       const scale = 0.75 + rng() * 0.95;
-      list.push({ x, z, y, scale, conifer: rng() < 0.58, rot: rng() * TAU, tint: rng() });
-      this.static.addCylinder(x, z, 0.72 * scale, y - 0.2, y + 12.5 * scale, { kind: 'tree' });
+      const conifer = rng() < 0.58;
+      const tint = rng();
+      list.push({
+        x, z, y, baseY: y, scale, conifer, rot: rng() * TAU, tint,
+        radius: 2.5 * scale, collR: 2.1 * scale,
+        height: (conifer ? 12.3 : 9.3) * scale,
+        down: false, fallT: 0, fallDur: 1.2, fallAngle: 0,
+        fallDirX: 1, fallDirZ: 0,
+      });
     }
     const n = list.length;
     const trunkGeo = new THREE.CylinderGeometry(0.24, 0.42, 3.4, 6); trunkGeo.translate(0, 1.7, 0);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3928, roughness: 0.95 });
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, n);
-    const coneGeo = new THREE.ConeGeometry(2.6, 6.0, 7); coneGeo.translate(0, 5.2, 0);
-    const coneGeo2 = new THREE.ConeGeometry(1.85, 4.9, 7); coneGeo2.translate(0, 8.2, 0);
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+    const coneGeo = new THREE.ConeGeometry(2.6, 6.0, 8); coneGeo.translate(0, 5.2, 0);
+    const coneGeo2 = new THREE.ConeGeometry(1.85, 4.9, 8); coneGeo2.translate(0, 8.2, 0);
+    const coneGeo3 = new THREE.ConeGeometry(1.15, 3.7, 8); coneGeo3.translate(0, 10.5, 0);
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.0, flatShading: true });
     const conifers = list.filter(t => t.conifer), decid = list.filter(t => !t.conifer);
-    const lc1 = new THREE.InstancedMesh(coneGeo, leafMat, Math.max(1, conifers.length));
-    const lc2 = new THREE.InstancedMesh(coneGeo2, leafMat, Math.max(1, conifers.length));
+    const mkInst = (geo, count) => new THREE.InstancedMesh(geo, leafMat, Math.max(1, count));
+    const lc1 = mkInst(coneGeo, conifers.length);
+    const lc2 = mkInst(coneGeo2, conifers.length);
+    const lcTop = mkInst(coneGeo3, conifers.length);
     const blobGeo = new THREE.IcosahedronGeometry(3.1, 1); blobGeo.translate(0, 6.2, 0);
-    const lc3 = new THREE.InstancedMesh(blobGeo, leafMat, Math.max(1, decid.length));
-    const lc4 = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.1, 1).translate(1.6, 5.1, 0.5), leafMat, Math.max(1, decid.length));
-    const dummy = new THREE.Object3D();
-    const c1 = new THREE.Color(), c2 = new THREE.Color(0x2c5a25), c3 = new THREE.Color(0x5b8a33);
-    list.forEach((t, i) => {
-      dummy.position.set(t.x, t.y - 0.1, t.z); dummy.rotation.set(0, t.rot, 0); dummy.scale.set(t.scale, t.scale, t.scale); dummy.updateMatrix();
-      trunks.setMatrixAt(i, dummy.matrix);
-    });
+    const lc3 = mkInst(blobGeo, decid.length);
+    const lc4 = mkInst(new THREE.IcosahedronGeometry(2.1, 1).translate(1.6, 5.1, 0.5), decid.length);
+    const lc5 = mkInst(new THREE.IcosahedronGeometry(1.8, 1).translate(-1.7, 6.9, 0.4), decid.length);
+    this.trunks = trunks; this.lc1 = lc1; this.lc2 = lc2; this.lcTop = lcTop;
+    this.lc3 = lc3; this.lc4 = lc4; this.lc5 = lc5;
+    const dummy = this._treeDummy;
+    const c1 = new THREE.Color(), c2 = new THREE.Color(0x275222), c3 = new THREE.Color(0x5d8a35);
+    const cd1 = new THREE.Color(0x375f24), cd2 = new THREE.Color(0x86a840);
+
+    list.forEach((t, i) => { t.trunkIdx = i; t.leafIdx = -1; });
     conifers.forEach((t, i) => {
-      dummy.position.set(t.x, t.y - 0.1, t.z); dummy.rotation.set(0, t.rot, 0); dummy.scale.set(t.scale, t.scale * (0.9 + t.tint * 0.25), t.scale); dummy.updateMatrix();
-      lc1.setMatrixAt(i, dummy.matrix); lc2.setMatrixAt(i, dummy.matrix);
-      c1.copy(c2).lerp(c3, t.tint * 0.7).multiplyScalar(0.85 + t.tint * 0.35);
-      lc1.setColorAt(i, c1); lc2.setColorAt(i, c1.clone().multiplyScalar(0.9));
+      t.leafIdx = i;
+      c1.copy(c2).lerp(c3, t.tint * 0.72).multiplyScalar(0.82 + t.tint * 0.36);
+      lc1.setColorAt(i, c1); lc2.setColorAt(i, c1.clone().multiplyScalar(0.9)); lcTop.setColorAt(i, c1.clone().multiplyScalar(1.06));
     });
     decid.forEach((t, i) => {
-      dummy.position.set(t.x, t.y - 0.1, t.z); dummy.rotation.set(0, t.rot, 0); dummy.scale.set(t.scale * (0.9 + t.tint * 0.2), t.scale * (0.95 + t.tint * 0.2), t.scale * 0.95); dummy.updateMatrix();
-      lc3.setMatrixAt(i, dummy.matrix); lc4.setMatrixAt(i, dummy.matrix);
-      c1.copy(new THREE.Color(0x3d6b27)).lerp(new THREE.Color(0x78a13c), t.tint).multiplyScalar(0.9 + t.tint * 0.25);
-      lc3.setColorAt(i, c1); lc4.setColorAt(i, c1.clone().multiplyScalar(0.88));
+      t.leafIdx = i;
+      c1.copy(cd1).lerp(cd2, t.tint).multiplyScalar(0.88 + t.tint * 0.28);
+      lc3.setColorAt(i, c1); lc4.setColorAt(i, c1.clone().multiplyScalar(0.88)); lc5.setColorAt(i, c1.clone().multiplyScalar(1.04));
     });
-    if (conifers.length === 0) { dummy.scale.set(0, 0, 0); dummy.updateMatrix(); lc1.setMatrixAt(0, dummy.matrix); lc2.setMatrixAt(0, dummy.matrix); }
-    if (decid.length === 0) { dummy.scale.set(0, 0, 0); dummy.updateMatrix(); lc3.setMatrixAt(0, dummy.matrix); lc4.setMatrixAt(0, dummy.matrix); }
-    for (const im of [trunks, lc1, lc2, lc3, lc4]) { im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; this.group.add(im); }
+    if (conifers.length === 0) {
+      dummy.position.set(0, -100, 0); dummy.quaternion.identity(); dummy.scale.set(0, 0, 0); dummy.updateMatrix();
+      lc1.setMatrixAt(0, dummy.matrix); lc2.setMatrixAt(0, dummy.matrix); lcTop.setMatrixAt(0, dummy.matrix);
+    }
+    if (decid.length === 0) {
+      dummy.position.set(0, -100, 0); dummy.quaternion.identity(); dummy.scale.set(0, 0, 0); dummy.updateMatrix();
+      lc3.setMatrixAt(0, dummy.matrix); lc4.setMatrixAt(0, dummy.matrix); lc5.setMatrixAt(0, dummy.matrix);
+    }
+    for (const im of [trunks, lc1, lc2, lcTop, lc3, lc4, lc5]) {
+      im.castShadow = this.quality >= 1; im.receiveShadow = this.quality >= 1; im.frustumCulled = false;
+      this.group.add(im);
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    }
     this.trees = list;
+    // per-tree transforms + spatial hash for collision queries
+    this.treeGrid.clear();
+    const cs = this.treeCell;
+    for (const t of list) {
+      this._applyTreeTransform(t, 0);
+      const key = Math.floor(t.x / cs) + ',' + Math.floor(t.z / cs);
+      let arr = this.treeGrid.get(key);
+      if (!arr) { arr = []; this.treeGrid.set(key, arr); }
+      arr.push(t);
+    }
+    this._flushTreeMatrices();
+  }
+
+  _applyTreeTransform(t, angle) {
+    const dummy = this._treeDummy;
+    this._qYaw.setFromAxisAngle(UP_AXIS, t.rot);
+    const dx = t.fallDirX || 1, dz = t.fallDirZ || 0;
+    this._axis.set(dz, 0, -dx);
+    if (this._axis.lengthSq() < 1e-6) this._axis.set(1, 0, 0); else this._axis.normalize();
+    this._qFall.setFromAxisAngle(this._axis, angle);
+    this._qTmp.copy(this._qFall).multiply(this._qYaw);
+    const s = t.scale;
+    dummy.position.set(t.x, t.y - 0.1, t.z);
+    dummy.quaternion.copy(this._qTmp);
+    dummy.scale.set(s, s, s);
+    dummy.updateMatrix();
+    this.trunks.setMatrixAt(t.trunkIdx, dummy.matrix);
+    if (t.conifer) {
+      dummy.scale.set(s, s * (0.9 + t.tint * 0.25), s); dummy.updateMatrix();
+      this.lc1.setMatrixAt(t.leafIdx, dummy.matrix);
+      this.lc2.setMatrixAt(t.leafIdx, dummy.matrix);
+      this.lcTop.setMatrixAt(t.leafIdx, dummy.matrix);
+    } else {
+      dummy.scale.set(s * (0.9 + t.tint * 0.2), s * (0.95 + t.tint * 0.2), s * 0.95); dummy.updateMatrix();
+      this.lc3.setMatrixAt(t.leafIdx, dummy.matrix);
+      this.lc4.setMatrixAt(t.leafIdx, dummy.matrix);
+      this.lc5.setMatrixAt(t.leafIdx, dummy.matrix);
+    }
+    this._treeMatDirty = true;
+  }
+
+  _flushTreeMatrices() {
+    if (!this._treeMatDirty) return;
+    this._treeMatDirty = false;
+    for (const im of [this.trunks, this.lc1, this.lc2, this.lcTop, this.lc3, this.lc4, this.lc5]) {
+      if (im) im.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /** Upright trees near a world point (broad phase). */
+  treesNear(x, z, rad) {
+    const out = [];
+    if (!this.treeGrid.size) return out;
+    const cs = this.treeCell;
+    const x0 = Math.floor((x - rad - 5) / cs), x1 = Math.floor((x + rad + 5) / cs);
+    const z0 = Math.floor((z - rad - 5) / cs), z1 = Math.floor((z + rad + 5) / cs);
+    for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+      const arr = this.treeGrid.get(ix + ',' + iz);
+      if (!arr) continue;
+      for (let i = 0; i < arr.length; i++) {
+        const t = arr[i];
+        if (t.down) continue;
+        const dx = t.x - x, dz = t.z - z;
+        const lim = rad + t.radius;
+        if (dx * dx + dz * dz <= lim * lim) out.push(t);
+      }
+    }
+    return out;
+  }
+
+  /** Upright tree containing a world point (aircraft structure sample). */
+  treeAtPoint(x, y, z) {
+    if (!this.treeGrid.size) return null;
+    const cs = this.treeCell, cx = Math.floor(x / cs), cz = Math.floor(z / cs);
+    for (let ix = cx - 1; ix <= cx + 1; ix++) for (let iz = cz - 1; iz <= cz + 1; iz++) {
+      const arr = this.treeGrid.get(ix + ',' + iz);
+      if (!arr) continue;
+      for (let i = 0; i < arr.length; i++) {
+        const t = arr[i];
+        if (t.down) continue;
+        if (y < t.baseY - 0.3 || y > t.baseY + t.height) continue;
+        const dx = x - t.x, dz = z - t.z;
+        if (dx * dx + dz * dz < t.collR * t.collR) return t;
+      }
+    }
+    return null;
+  }
+
+  /** Upright tree hit by a debris sphere. */
+  treeHitSphere(x, y, z, r) {
+    if (!this.treeGrid.size) return null;
+    const cs = this.treeCell, cx = Math.floor(x / cs), cz = Math.floor(z / cs);
+    for (let ix = cx - 1; ix <= cx + 1; ix++) for (let iz = cz - 1; iz <= cz + 1; iz++) {
+      const arr = this.treeGrid.get(ix + ',' + iz);
+      if (!arr) continue;
+      for (let i = 0; i < arr.length; i++) {
+        const t = arr[i];
+        if (t.down) continue;
+        if (y < t.baseY - r || y > t.baseY + t.height + r) continue;
+        const dx = x - t.x, dz = z - t.z;
+        const rr = t.collR + r;
+        if (dx * dx + dz * dz < rr * rr) return t;
+      }
+    }
+    return null;
+  }
+
+  /** Fell a tree in the direction it was struck. */
+  knockTree(t, vx = 0, vz = 0) {
+    if (!t || t.down) return false;
+    t.down = true;
+    t.fallT = 0;
+    const sp = Math.hypot(vx, vz);
+    let dx = sp > 0.5 ? vx / sp : 0.7, dz = sp > 0.5 ? vz / sp : 0.7;
+    // deterministic per-tree direction jitter so impacts do not look uniform
+    const jitter = (((t.trunkIdx + 1) * 9301 + 49297) % 233280) / 233280;
+    const ja = (jitter - 0.5) * 0.7;
+    const cj = Math.cos(ja), sj = Math.sin(ja);
+    const ndx = dx * cj - dz * sj, ndz = dx * sj + dz * cj;
+    t.fallDirX = ndx || 1; t.fallDirZ = ndz || 0;
+    t.fallDur = 1.1 + (t.tint || 0.5) * 0.6;
+    this._fallingTrees.push(t);
+    return true;
+  }
+
+  update(dt) {
+    if (this._fallingTrees.length) {
+      const fallMax = 1.46; // ~84 degrees, resting on the ground
+      for (let i = this._fallingTrees.length - 1; i >= 0; i--) {
+        const t = this._fallingTrees[i];
+        t.fallT += dt;
+        const u = clamp(t.fallT / t.fallDur, 0, 1);
+        const angle = fallMax * (u < 1 ? Math.pow(u, 1.8) : 1);
+        t.fallAngle = angle;
+        this._applyTreeTransform(t, angle);
+        if (u >= 1) this._fallingTrees.splice(i, 1);
+      }
+    }
+    this._flushTreeMatrices();
+  }
+
+  resetTrees() {
+    if (!this.trees || !this.trees.length) return;
+    let any = false;
+    for (const t of this.trees) {
+      if (t.down || t.fallT > 0 || t.fallAngle > 0) {
+        t.down = false; t.fallT = 0; t.fallAngle = 0;
+        this._applyTreeTransform(t, 0);
+        any = true;
+      }
+    }
+    this._fallingTrees.length = 0;
+    if (any) this._flushTreeMatrices();
   }
 
   generate(seed) {

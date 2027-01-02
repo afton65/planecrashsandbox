@@ -20,7 +20,7 @@
 
 # A320 Flight & Crash Lab
 
-A browser-based 3D Airbus A320 flight and crash sandbox built with Three.js and WebGPU (with automatic WebGL fallback). It features an A320 with procedural livery, HDRI-based sky, realistic PBR lighting with real-time sun shadows, procedural terrain and airport, flight dynamics, touch/keyboard controls, detachable parts, rigid-body debris and fire. There is no blocking crash window: the aircraft orbits the wreck site when destroyed and the always-available **РЕСТАРТ** button in the top-right corner restarts the current mode.
+A browser-based 3D Airbus A320 flight and crash sandbox built with Three.js (WebGL2). It features an A320 with procedural livery, HDRI-based sky, realistic PBR lighting with real-time sun shadows, procedural terrain and airport, flight dynamics, touch/keyboard controls, FLEX-style smooth flight-control augmentation, rigid-body debris and fire. Damaged structural airframe parts shatter into random geometry-preserving shards, and trees can be struck and felled by both the aircraft and flying debris (with foliage/smoke effects). Warnings and the control hint are compact and centered at the top of the screen. There is no blocking crash window: the aircraft orbits the wreck site when destroyed and the always-available **РЕСТАРТ** button in the top-right corner restarts the current mode.
 
 ## Controls
 
@@ -32,7 +32,7 @@ A browser-based 3D Airbus A320 flight and crash sandbox built with Three.js and 
 
 ## Lighting
 
-PBR image-based lighting from a PMREM sky environment, a warm key sun aligned with the bright spot of the HDRI sky, sky/ground hemisphere fill and bounce rim light, real-time PCF shadow maps (aircraft, buildings and debris cast shadows on the terrain in both quality modes), ACES filmic tone mapping and matching atmospheric fog.
+PBR image-based lighting from a PMREM sky environment, a warm key sun aligned with the bright spot of the HDRI sky, sky/ground hemisphere fill and bounce rim light, real-time PCF shadow maps (aircraft, airport buildings and debris cast shadows on the terrain; on the full-quality path trees and shards cast shadows too), ACES filmic tone mapping and matching atmospheric fog. On software WebGL renderers (llvmpipe/SwiftShader) the app automatically switches to a lighter quality profile (no MSAA, smaller shadow maps, tree/shard shadow casting off) to stay interactive.
 
 ## Build & run
 
@@ -45,4 +45,4 @@ Then open `http://localhost:3000`.
 
 Assets (`assets/`, ~54 MB of sky HDRI/JPEG, grass textures and fonts) plus the bundled `game.js` total ~55 MB.
 
-Rendering was verified in headed Chromium via SwiftShader/llvmpipe (CPU software rendering); on a real device WebGPU/WebGL uses the system GPU.
+Rendering was verified in headed Chromium using ANGLE (Mesa Vulkan on **llvmpipe**) — that is CPU software rendering, not hardware GPU acceleration. On a real device the same WebGL2 scene runs on the system GPU at the full-quality profile.
